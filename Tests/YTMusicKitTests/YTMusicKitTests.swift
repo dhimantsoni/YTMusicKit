@@ -1,0 +1,137 @@
+//
+//  YTMusicKitTests.swift
+//  YTMusicKit
+//
+//  Created by Dhimant Soni on 12/2/26.
+//
+
+import Foundation
+import Testing
+@testable import YTMusicKit
+
+/// Parser tests against real InnerTube responses captured on 12/2/26 (tracking
+/// fields stripped). When YouTube changes a layout, re-capture and update these.
+func fixture(_ name: String) throws -> JSON {
+    let url = try #require(Bundle.module.url(forResource: name, withExtension: "json", subdirectory: "Fixtures"))
+    return try JSON(data: Data(contentsOf: url))
+}
+
+@Suite struct AuthTests {
+    @Test func sapisidHash() {
+        let h = BrowserAuth.sapisidHash(sapisid: "abcDEF/ghi", origin: "https://music.youtube.com", timestamp: 1_700_000_000)
+        #expect(h == "SAPISIDHASH 1700000000_f05a3b9d7e73d0897df18cf793218762a40e8803")
+    }
+
+    @Test func parsesDevToolsHeaders() throws {
+        let raw = """
+        :authority: music.youtube.com
+        :method: POST
+        accept: */*
+        cookie: VISITOR_INFO1_LIVE=x; SAPISID=old; __Secure-3PAPISID=abc/def; SID=s
+        user-agent: TestAgent/1.0
+        x-goog-authuser: 1
+        x-goog-visitor-id: CgtWSVM
+        """
+        let a = try BrowserAuth(rawHeaders: raw)
+        #expect(a.authUser == "1")
+        #expect(a.userAgent == "TestAgent/1.0")
+        #expect(a.visitorId == "CgtWSVM")
+        #expect(a.sapisid == "abc/def") // __Secure-3PAPISID preferred
+    }
+
+    @Test func acceptsBareCookie() throws {
+        let a = try BrowserAuth(rawHeaders: "SID=s; SAPISID=xyz")
+        #expect(a.sapisid == "xyz")
+        #expect(a.authUser == "0")
+    }
+
+    @Test func rejectsSignedOutCookie() {
+        #expect(throws: YTMusicError.self) { try BrowserAuth(rawHeaders: "cookie: VISITOR_INFO1_LIVE=x") }
+    }
+}
+
+@Suite struct PrimitiveTests {
+    @Test func durations() {
+        #expect(Parse.duration("5:38") == 338)
+        #expect(Parse.duration("1:02:03") == 3723)
+        #expect(Parse.duration("1.2B plays") == nil)
+        #expect(Parse.duration(nil) == nil)
+    }
+
+    @Test func clientVersionFormat() {
+        let d = Date(timeIntervalSince1970: 1_764_633_600) // 2025-12-02 UTC
+        #expect(YTMusic.clientVersion(date: d) == "1.20251202.01.00")
+    }
+}
+
+@Suite struct ParserTests {
+    @Test func filteredSongSearch() throws {
+        let json = try fixture("search_songs")
+        let items = Parse.listItems(in: json)
+        #expect(items.count == 20)
+        guard case .song(let t) = try #require(items.first) else { Issue.record("expected a song"); return }
+        #expect(t.videoId == "khnokW3Mw24")
+        #expect(t.title == "Instant Crush (feat. Julian Casablancas)")
+        #expect(t.artists.map(\.name) == ["Daft Punk", "Julian Casablancas"])
+        #expect(t.artists.first?.id == "UCRr1xG_2WIDs18a6cIiCxeA")
+        #expect(t.album == AlbumRef(name: "Random Access Memories", id: "MPREb_K8qWMWVqXGi"))
+        #expect(t.duration == 338)
+        #expect(!t.thumbnails.isEmpty)
+        #expect(YTMusic.nextContinuation(in: json) != nil)
+    }
+
+    @Test func topSearchMixesTypes() throws {
+        let json = try fixture("search_top")
+        let sections = json["contents"]["tabbedSearchResultsRenderer"]["tabs"][0]["tabRenderer"]["content"]["sectionListRenderer"]["contents"]
+        let top = try #require(Parse.topResultCard(sections[0]["musicCardShelfRenderer"]))
+        guard case .artist(let a) = top else { Issue.record("top result should be the artist"); return }
+        #expect(a.name == "Daft Punk")
+
+        let items = Parse.listItems(in: sections)
+        let albums = items.compactMap { if case .album(let a) = $0 { a } else { nil } }
+        let ram = try #require(albums.first { $0.title == "Random Access Memories" })
+        #expect(ram.year == "2013")
+        #expect(ram.artists.map(\.name) == ["Daft Punk"])
+        #expect(items.contains { if case .video = $0 { true } else { false } })
+        #expect(items.contains { if case .episode = $0 { true } else { false } })
+        #expect(items.contains { if case .playlist(let p) = $0 { p.playlistId.hasPrefix("RDCLAK") } else { false } })
+    }
+
+    @Test func watchQueue() throws {
+        let json = try fixture("watch_next")
+        let panel = json.first("playlistPanelRenderer")
+        let tracks = panel["contents"].array.compactMap(Parse.queueItem)
+        #expect(tracks.count == 50)
+        #expect(tracks[0].title == "Never Gonna Give You Up")
+        #expect(tracks[0].artists.first?.name == "Rick Astley")
+        #expect(tracks[0].duration == 214)
+        #expect(tracks[0].setVideoId != nil)
+        #expect(YTMusic.nextContinuation(in: panel["continuations"]) != nil)
+    }
+
+    @Test func playlistPage() throws {
+        let json = try fixture("playlist")
+        let shelf = json.first("musicPlaylistShelfRenderer")
+        let tracks = Parse.tracks(in: shelf)
+        #expect(tracks.count == 52)
+        #expect(tracks[0].title == "drop dead")
+        #expect(tracks[0].duration == 251)
+        #expect(tracks[0].setVideoId == "56B44F6D10557CC6")
+        #expect(tracks.allSatisfy { !$0.artists.isEmpty })
+    }
+
+    /// Playlist pages carry two tokens; the one for more tracks must win.
+    @Test func playlistContinuationPicksTrackToken() throws {
+        let json = try fixture("playlist_paged")
+        let secondary = json["contents"]["twoColumnBrowseResultsRenderer"]["secondaryContents"]
+        let shelfToken = secondary.first("continuationItemRenderer")["continuationEndpoint"]["continuationCommand"]["token"].string
+        #expect(shelfToken != nil)
+        #expect(YTMusic.nextContinuation(in: secondary) == shelfToken)
+        #expect(Parse.tracks(in: secondary).count == 100)
+
+        let more = try fixture("playlist_continuation")
+        let scope = more["onResponseReceivedActions"]
+        #expect(Parse.tracks(in: scope).count == 100)
+        #expect(YTMusic.nextContinuation(in: scope) != nil)
+    }
+}

@@ -1,0 +1,42 @@
+# YTMusicKit
+
+Part of a native macOS YouTube Music client (personal use). Used by
+[PlayerKit](../PlayerKit) and [YTMusicClient](../YTMusicClient).
+
+
+Swift port of the parts of [ytmusicapi](https://github.com/sigma67/ytmusicapi) the app needs.
+`YTMusic` talks to `music.youtube.com/youtubei/v1` as the website's WEB_REMIX client.
+
+| Call | Auth | Notes |
+|---|---|---|
+| `search(_:filter:)`, `searchMore(continuation:)` | no | top results (mixed) or one category, paged |
+| `playlist(_:limit:)` | no (`"LM"` needs auth) | follows continuations; `limit: nil` loads all |
+| `watchQueue(videoId:playlistId:radio:)`, `watchQueueMore` | no | "Up next" / radio, plus lyrics & related ids |
+| `lyrics(browseId:)` | no | plain text |
+| `accountInfo`, `libraryPlaylists/Albums/Artists`, `librarySongs`, `likedSongs` | yes | |
+
+Parsers classify items by endpoint metadata (page type, video type), not by the
+English labels, so they keep working with other `hl` languages.
+
+### Signing in
+
+Auth is the same as ytmusicapi's browser auth: in Chrome open music.youtube.com,
+DevTools → Network, filter `browse`, click a request, and copy its **Request Headers**.
+
+```bash
+swift run ytm-cli login     # reads the copied headers from the clipboard
+```
+
+The headers are checked against your account, then saved with mode 600 to
+`~/Library/Application Support/YTMusicClient/headers.txt`. The app will move them to the Keychain.
+
+### Dev CLI (in the YTMusicClient repo)
+
+```bash
+swift run ytm-cli search "daft punk" [--filter songs|videos|albums|artists|communityPlaylists|featuredPlaylists|episodes|podcasts|profiles]
+swift run ytm-cli playlist <playlistId> [--limit 50]
+swift run ytm-cli queue <videoId> [--radio]
+swift run ytm-cli lyrics <videoId>
+swift run ytm-cli whoami | library | liked | songs [--limit 50]
+swift test                  # parser tests against captured responses in Tests/…/Fixtures
+```

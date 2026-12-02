@@ -1,0 +1,167 @@
+//
+//  Models.swift
+//  YTMusicKit
+//
+//  Created by Dhimant Soni on 12/2/26.
+//
+
+import Foundation
+
+public struct Thumbnail: Codable, Hashable, Sendable {
+    public var url: URL
+    public var width: Int?
+    public var height: Int?
+
+    public init(url: URL, width: Int? = nil, height: Int? = nil) {
+        self.url = url
+        self.width = width
+        self.height = height
+    }
+}
+
+public extension Array where Element == Thumbnail {
+    /// The smallest thumbnail at least `size` points wide, else the largest available.
+    func best(atLeast size: Int = 0) -> Thumbnail? {
+        let sorted = self.sorted { ($0.width ?? 0) < ($1.width ?? 0) }
+        return sorted.first { ($0.width ?? 0) >= size } ?? sorted.last
+    }
+}
+
+public struct ArtistRef: Codable, Hashable, Sendable {
+    public var name: String
+    /// Channel id (`UC…`), nil when YouTube shows the name without a link.
+    public var id: String?
+}
+
+public struct AlbumRef: Codable, Hashable, Sendable {
+    public var name: String
+    /// Album browse id (`MPREb_…`).
+    public var id: String?
+}
+
+/// Anything playable: a song, a music video or a podcast episode.
+public struct Track: Codable, Hashable, Sendable, Identifiable {
+    public var id: String { videoId }
+    public var videoId: String
+    public var title: String
+    public var artists: [ArtistRef]
+    public var album: AlbumRef?
+    public var duration: TimeInterval?
+    public var thumbnails: [Thumbnail]
+    public var isExplicit: Bool
+    /// `MUSIC_VIDEO_TYPE_ATV` (song), `_OMV`/`_UGC` (video), `_PODCAST_EPISODE`, …
+    public var musicVideoType: String?
+    /// Identifies this entry inside a playlist (needed to remove/move it).
+    public var setVideoId: String?
+
+    public var artistLine: String { artists.map(\.name).joined(separator: ", ") }
+}
+
+public struct AlbumSummary: Codable, Hashable, Sendable, Identifiable {
+    public var id: String { browseId }
+    public var browseId: String
+    public var title: String
+    public var artists: [ArtistRef]
+    public var year: String?
+    public var thumbnails: [Thumbnail]
+    public var isExplicit: Bool
+}
+
+public struct ArtistSummary: Codable, Hashable, Sendable, Identifiable {
+    public var id: String { browseId }
+    public var browseId: String
+    public var name: String
+    public var subtitle: String?
+    public var thumbnails: [Thumbnail]
+}
+
+public struct PlaylistSummary: Codable, Hashable, Sendable, Identifiable {
+    public var id: String { playlistId }
+    /// Playlist id without the `VL` browse prefix.
+    public var playlistId: String
+    public var title: String
+    public var authors: [ArtistRef]
+    public var subtitle: String?
+    public var thumbnails: [Thumbnail]
+}
+
+public enum SearchResult: Hashable, Sendable {
+    case song(Track)
+    case video(Track)
+    case episode(Track)
+    case album(AlbumSummary)
+    case artist(ArtistSummary)
+    case playlist(PlaylistSummary)
+    /// Podcasts, profiles and anything newer than this parser.
+    case other(kind: String, title: String, browseId: String?)
+
+    public var title: String {
+        switch self {
+        case .song(let t), .video(let t), .episode(let t): t.title
+        case .album(let a): a.title
+        case .artist(let a): a.name
+        case .playlist(let p): p.title
+        case .other(_, let title, _): title
+        }
+    }
+}
+
+public enum SearchFilter: String, CaseIterable, Sendable {
+    case songs, videos, albums, artists, communityPlaylists, featuredPlaylists, episodes, podcasts, profiles
+
+    /// Values of the filter chips on music.youtube.com's search page.
+    var params: String {
+        switch self {
+        case .songs: "EgWKAQIIAWoSEAUQCRADEAoQBBAOEBAQFRAR"
+        case .videos: "EgWKAQIQAWoSEAUQCRADEAoQBBAOEBAQFRAR"
+        case .albums: "EgWKAQIYAWoSEAUQCRADEAoQBBAOEBAQFRAR"
+        case .artists: "EgWKAQIgAWoSEAUQCRADEAoQBBAOEBAQFRAR"
+        case .communityPlaylists: "EgeKAQQoAEABahIQBRAJEAMQChAEEA4QEBAVEBE="
+        case .featuredPlaylists: "EgeKAQQoADgBahIQBRAJEAMQChAEEA4QEBAVEBE="
+        case .episodes: "EgWKAQJIAWoSEAUQCRADEAoQBBAOEBAQFRAR"
+        case .podcasts: "EgWKAQJQAWoSEAUQCRADEAoQBBAOEBAQFRAR"
+        case .profiles: "EgWKAQJYAWoSEAUQCRADEAoQBBAOEBAQFRAR"
+        }
+    }
+}
+
+/// One page of a paginated list. Pass `continuation` back to fetch the next page.
+public struct Page<Item: Sendable>: Sendable {
+    public var items: [Item]
+    public var continuation: String?
+}
+
+public struct Playlist: Sendable {
+    public var playlistId: String
+    public var title: String
+    public var authors: [ArtistRef]
+    public var description: String?
+    /// e.g. "Playlist • 2026"
+    public var subtitle: String?
+    /// e.g. "52 songs • 3 hours, 23 minutes"
+    public var secondSubtitle: String?
+    public var thumbnails: [Thumbnail]
+    public var tracks: [Track]
+    /// Set when `limit` stopped loading before the end.
+    public var continuation: String?
+}
+
+/// The "Up next" queue for a track or playlist (the `next` endpoint).
+public struct WatchQueue: Sendable {
+    public var playlistId: String?
+    public var tracks: [Track]
+    public var continuation: String?
+    public var lyricsBrowseId: String?
+    public var relatedBrowseId: String?
+}
+
+public struct Lyrics: Sendable {
+    public var text: String
+    public var source: String?
+}
+
+public struct AccountInfo: Sendable {
+    public var name: String
+    public var handle: String?
+    public var thumbnails: [Thumbnail]
+}

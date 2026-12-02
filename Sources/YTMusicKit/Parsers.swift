@@ -1,0 +1,264 @@
+//
+//  Parsers.swift
+//  YTMusicKit
+//
+//  Created by Dhimant Soni on 12/2/26.
+//
+
+import Foundation
+
+/// Turns InnerTube renderers into models. Classification relies on endpoint metadata
+/// (page types, video types) rather than display labels, so it works in any `hl`.
+enum Parse {
+    // MARK: Primitives
+
+    static func thumbnails(_ j: JSON) -> [Thumbnail] {
+        // Accepts a renderer wrapper or the bare `thumbnails` array.
+        let list = j["thumbnails"].exists ? j["thumbnails"] : j.first("thumbnails")
+        return list.array.compactMap { t in
+            guard let s = t["url"].string, let url = URL(string: s) else { return nil }
+            return Thumbnail(url: url, width: t["width"].int, height: t["height"].int)
+        }
+    }
+
+    /// "5:38" / "1:02:03" → seconds.
+    static func duration(_ s: String?) -> TimeInterval? {
+        guard let s, s.contains(":") else { return nil }
+        let parts = s.trimmingCharacters(in: .whitespaces).split(separator: ":").map { Int($0) }
+        guard !parts.isEmpty, parts.allSatisfy({ $0 != nil }) else { return nil }
+        return TimeInterval(parts.reduce(0) { $0 * 60 + $1! })
+    }
+
+    static func isExplicit(_ badges: JSON) -> Bool {
+        badges.array.contains { $0["musicInlineBadgeRenderer"]["icon"]["iconType"].string == "MUSIC_EXPLICIT_BADGE" }
+    }
+
+    static func pageType(_ browseEndpoint: JSON) -> String? {
+        browseEndpoint["browseEndpointContextSupportedConfigs"]["browseEndpointContextMusicConfig"]["pageType"].string
+    }
+
+    static func videoType(_ watchEndpoint: JSON) -> String? {
+        watchEndpoint["watchEndpointMusicSupportedConfigs"]["watchEndpointMusicConfig"]["musicVideoType"].string
+    }
+
+    // MARK: Subtitle runs
+
+    /// What a "Artist & Artist • Album • 3:45" style byline contains.
+    struct Byline {
+        var artists: [ArtistRef] = []
+        var album: AlbumRef?
+        var duration: TimeInterval?
+        var year: String?
+        /// Unlinked text segments (type labels, view counts, "2 songs", …).
+        var other: [String] = []
+    }
+
+    static let separators: Set<String> = [" • ", " · ", "•"]
+
+    /// Classifies runs by their browse endpoints; segments are split on " • ".
+    static func byline(_ runs: [JSON]) -> Byline {
+        var b = Byline()
+        var segments: [[JSON]] = [[]]
+        for r in runs {
+            if let t = r["text"].string, separators.contains(t) { segments.append([]) } else { segments[segments.count - 1].append(r) }
+        }
+        var unlinked: [String] = []
+        for seg in segments where !seg.isEmpty {
+            var linked = false
+            for r in seg {
+                let be = r["navigationEndpoint"]["browseEndpoint"]
+                guard let id = be["browseId"].string, let name = r["text"].string else { continue }
+                linked = true
+                switch pageType(be) {
+                case "MUSIC_PAGE_TYPE_ALBUM", "MUSIC_PAGE_TYPE_AUDIOBOOK":
+                    b.album = AlbumRef(name: name, id: id)
+                case "MUSIC_PAGE_TYPE_ARTIST", "MUSIC_PAGE_TYPE_USER_CHANNEL", "MUSIC_PAGE_TYPE_LIBRARY_ARTIST":
+                    b.artists.append(ArtistRef(name: name, id: id))
+                default:
+                    unlinked.append(name)
+                }
+            }
+            if linked { continue }
+            let text = seg.compactMap { $0["text"].string }.joined().trimmingCharacters(in: .whitespaces)
+            guard !text.isEmpty else { continue }
+            if let d = duration(text) { b.duration = d }
+            else if text.count == 4, Int(text) != nil { b.year = text }
+            else { unlinked.append(text) }
+        }
+        b.other = unlinked
+        return b
+    }
+
+    /// Type labels the search page puts first in a subtitle ("Song • Artist • 3:45").
+    static let typeLabels: Set<String> = [
+        "Song", "Video", "Album", "Single", "EP", "Artist", "Playlist", "Episode", "Podcast", "Profile", "Audiobook",
+    ]
+
+    /// Artists for bylines where YouTube didn't link them: the first unlinked segment
+    /// that isn't a type label or a count. English-only heuristic; links are preferred.
+    static func fallbackArtists(_ b: Byline) -> [ArtistRef] {
+        guard b.artists.isEmpty else { return b.artists }
+        let counts = ["views", "plays", "songs", "subscribers", "monthly audience", "likes"]
+        guard let name = b.other.first(where: { s in
+            !typeLabels.contains(s) && !counts.contains(where: { s.hasSuffix($0) })
+        }) else { return [] }
+        return [ArtistRef(name: name, id: nil)]
+    }
+
+    // MARK: musicResponsiveListItemRenderer (search results, playlist & library rows)
+
+    static func listItem(_ r: JSON) -> SearchResult? {
+        let flex = r["flexColumns"].array.map { $0["musicResponsiveListItemFlexColumnRenderer"]["text"] }
+        let fixed = r["fixedColumns"].array.map { $0["musicResponsiveListItemFixedColumnRenderer"]["text"] }
+        guard let titleRun = flex.first?["runs"][0], let title = titleRun["text"].string else { return nil }
+        let thumbs = thumbnails(r["thumbnail"])
+
+        // Non-playable rows (albums, artists, playlists…) navigate via a browse endpoint.
+        let browse = r["navigationEndpoint"]["browseEndpoint"]
+        if let browseId = browse["browseId"].string {
+            let sub = byline(columnRuns(Array(flex.dropFirst())))
+            return summary(pageType: pageType(browse), browseId: browseId, title: title,
+                           byline: sub, thumbnails: thumbs, isExplicit: isExplicit(r["badges"]))
+        }
+
+        let watch = titleRun["navigationEndpoint"]["watchEndpoint"]
+        let overlayWatch = r["overlay"]["musicItemThumbnailOverlayRenderer"]["content"]["musicPlayButtonRenderer"]["playNavigationEndpoint"]["watchEndpoint"]
+        guard let videoId = r["playlistItemData"]["videoId"].string ?? watch["videoId"].string ?? overlayWatch["videoId"].string
+        else {
+            // Unavailable tracks in playlists have no video id; skip them.
+            return nil
+        }
+        let b = byline(columnRuns(Array(flex.dropFirst()) + fixed))
+        let vtype = videoType(watch) ?? videoType(overlayWatch)
+        let track = Track(
+            videoId: videoId, title: title, artists: fallbackArtists(b), album: b.album,
+            duration: b.duration, thumbnails: thumbs, isExplicit: isExplicit(r["badges"]),
+            musicVideoType: vtype, setVideoId: r["playlistItemData"]["playlistSetVideoId"].string
+        )
+        let titlePage = pageType(titleRun["navigationEndpoint"]["browseEndpoint"])
+        switch vtype {
+        case "MUSIC_VIDEO_TYPE_ATV": return .song(track)
+        case "MUSIC_VIDEO_TYPE_PODCAST_EPISODE": return .episode(track)
+        case .some: return .video(track)
+        case nil: return titlePage == "MUSIC_PAGE_TYPE_NON_MUSIC_AUDIO_TRACK_PAGE" ? .episode(track) : .song(track)
+        }
+    }
+
+    /// Runs of several columns, joined with " • " so each column is its own segment.
+    static func columnRuns(_ columns: [JSON]) -> [JSON] {
+        var out: [JSON] = []
+        for col in columns {
+            let runs = col["runs"].exists ? col["runs"].array : (col["simpleText"].string.map { [JSON(["text": $0])] } ?? [])
+            guard !runs.isEmpty else { continue }
+            if !out.isEmpty { out.append(JSON(["text": " • "])) }
+            out += runs
+        }
+        return out
+    }
+
+    static func summary(pageType: String?, browseId: String, title: String, byline b: Byline,
+                        thumbnails: [Thumbnail], isExplicit: Bool) -> SearchResult {
+        switch pageType {
+        case "MUSIC_PAGE_TYPE_ALBUM", "MUSIC_PAGE_TYPE_AUDIOBOOK":
+            return .album(AlbumSummary(browseId: browseId, title: title, artists: fallbackArtists(b),
+                                       year: b.year, thumbnails: thumbnails, isExplicit: isExplicit))
+        case "MUSIC_PAGE_TYPE_ARTIST", "MUSIC_PAGE_TYPE_LIBRARY_ARTIST":
+            return .artist(ArtistSummary(browseId: browseId, name: title,
+                                         subtitle: b.other.filter { !typeLabels.contains($0) }.joined(separator: " • ").nilIfEmpty,
+                                         thumbnails: thumbnails))
+        case "MUSIC_PAGE_TYPE_PLAYLIST":
+            let id = browseId.hasPrefix("VL") ? String(browseId.dropFirst(2)) : browseId
+            return .playlist(PlaylistSummary(playlistId: id, title: title, authors: fallbackArtists(b),
+                                             subtitle: b.other.filter { !typeLabels.contains($0) }.joined(separator: " • ").nilIfEmpty,
+                                             thumbnails: thumbnails))
+        case "MUSIC_PAGE_TYPE_USER_CHANNEL":
+            return .other(kind: "profile", title: title, browseId: browseId)
+        case "MUSIC_PAGE_TYPE_PODCAST_SHOW_DETAIL_PAGE":
+            return .other(kind: "podcast", title: title, browseId: browseId)
+        default:
+            return .other(kind: pageType ?? "unknown", title: title, browseId: browseId)
+        }
+    }
+
+    // MARK: musicTwoRowItemRenderer (grids: library, home, artist pages)
+
+    static func twoRowItem(_ r: JSON) -> SearchResult? {
+        guard let title = r["title"]["runs"][0]["text"].string else { return nil }
+        let thumbs = thumbnails(r["thumbnailRenderer"])
+        let b = byline(r["subtitle"]["runs"].array)
+        let browse = r["navigationEndpoint"]["browseEndpoint"]
+        if let browseId = browse["browseId"].string {
+            return summary(pageType: pageType(browse), browseId: browseId, title: title,
+                           byline: b, thumbnails: thumbs, isExplicit: isExplicit(r["subtitleBadges"]))
+        }
+        let watch = r["navigationEndpoint"]["watchEndpoint"]
+        if let videoId = watch["videoId"].string {
+            let t = Track(videoId: videoId, title: title, artists: fallbackArtists(b), album: b.album,
+                          duration: b.duration, thumbnails: thumbs, isExplicit: isExplicit(r["subtitleBadges"]),
+                          musicVideoType: videoType(watch), setVideoId: nil)
+            return videoType(watch) == "MUSIC_VIDEO_TYPE_ATV" ? .song(t) : .video(t)
+        }
+        return nil // e.g. the "New playlist" tile
+    }
+
+    // MARK: musicCardShelfRenderer (the "Top result" card in search)
+
+    static func topResultCard(_ c: JSON) -> SearchResult? {
+        guard let titleRun = c["title"]["runs"].array.first, let title = titleRun["text"].string else { return nil }
+        let thumbs = thumbnails(c["thumbnail"])
+        let b = byline(c["subtitle"]["runs"].array)
+        let ne = titleRun["navigationEndpoint"]
+        if let browseId = ne["browseEndpoint"]["browseId"].string {
+            return summary(pageType: pageType(ne["browseEndpoint"]), browseId: browseId, title: title,
+                           byline: b, thumbnails: thumbs, isExplicit: isExplicit(c["subtitleBadges"]))
+        }
+        if let videoId = ne["watchEndpoint"]["videoId"].string {
+            let vt = videoType(ne["watchEndpoint"])
+            let t = Track(videoId: videoId, title: title, artists: fallbackArtists(b), album: b.album,
+                          duration: b.duration, thumbnails: thumbs, isExplicit: isExplicit(c["subtitleBadges"]),
+                          musicVideoType: vt, setVideoId: nil)
+            return vt == "MUSIC_VIDEO_TYPE_ATV" ? .song(t) : .video(t)
+        }
+        return nil
+    }
+
+    // MARK: playlistPanelVideoRenderer (watch queue)
+
+    static func queueItem(_ item: JSON) -> Track? {
+        var r = item["playlistPanelVideoRenderer"]
+        if !r.exists {
+            // Songs with both an audio and a video version are wrapped; take the primary.
+            r = item["playlistPanelVideoWrapperRenderer"]["primaryRenderer"]["playlistPanelVideoRenderer"]
+        }
+        guard let videoId = r["videoId"].string, let title = r["title"].text else { return nil }
+        let watch = r["navigationEndpoint"]["watchEndpoint"]
+        let b = byline(r["longBylineText"]["runs"].array)
+        var artists = b.artists
+        if artists.isEmpty, let short = r["shortBylineText"].text { artists = [ArtistRef(name: short, id: nil)] }
+        return Track(
+            videoId: videoId, title: title, artists: artists, album: b.album,
+            duration: duration(r["lengthText"].text), thumbnails: thumbnails(r["thumbnail"]),
+            isExplicit: isExplicit(r["badges"]), musicVideoType: videoType(watch),
+            setVideoId: r["playlistSetVideoId"].string ?? watch["playlistSetVideoId"].string
+        )
+    }
+
+    // MARK: Collections
+
+    static func listItems(in j: JSON) -> [SearchResult] {
+        j.findAll("musicResponsiveListItemRenderer").compactMap(listItem)
+    }
+
+    static func tracks(in j: JSON) -> [Track] {
+        listItems(in: j).compactMap { result in
+            switch result {
+            case .song(let t), .video(let t), .episode(let t): t
+            default: nil
+            }
+        }
+    }
+}
+
+extension String {
+    var nilIfEmpty: String? { isEmpty ? nil : self }
+}

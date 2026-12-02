@@ -1,0 +1,100 @@
+//
+//  YTMusic.swift
+//  YTMusicKit
+//
+//  Created by Dhimant Soni on 12/2/26.
+//
+
+import Foundation
+
+/// Client for YouTube Music's InnerTube API (`music.youtube.com/youtubei/v1`), using the
+/// same WEB_REMIX client the website uses. A Swift port of the parts of ytmusicapi
+/// this app needs.
+public final class YTMusic: Sendable {
+    public static let origin = "https://music.youtube.com"
+    static let baseURL = URL(string: "https://music.youtube.com/youtubei/v1/")!
+    static let defaultUserAgent =
+        "Mozilla/5.0 (Macintosh; Intel Mac OS X 10_15_7) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/131.0.0.0 Safari/537.36"
+
+    public let auth: BrowserAuth?
+    public let language: String
+    let session: URLSession
+
+    public init(auth: BrowserAuth? = nil, language: String = "en", session: URLSession = .shared) {
+        self.auth = auth
+        self.language = language
+        self.session = session
+    }
+
+    public var isAuthenticated: Bool { auth != nil }
+
+    /// Same scheme as ytmusicapi: "1.<UTC date>.01.00".
+    static func clientVersion(date: Date = Date()) -> String {
+        let f = DateFormatter()
+        f.locale = Locale(identifier: "en_US_POSIX")
+        f.timeZone = TimeZone(identifier: "UTC")
+        f.dateFormat = "yyyyMMdd"
+        return "1.\(f.string(from: date)).01.00"
+    }
+
+    var context: [String: Any] {
+        var user: [String: Any] = [:]
+        if let pageId = auth?.pageId { user["onBehalfOfUser"] = pageId }
+        return [
+            "client": [
+                "clientName": "WEB_REMIX",
+                "clientVersion": Self.clientVersion(),
+                "hl": language,
+            ],
+            "user": user,
+        ]
+    }
+
+    /// POSTs `body` (plus the client context) to an InnerTube endpoint.
+    func send(_ endpoint: String, _ body: [String: Any] = [:], requiresAuth: Bool = false) async throws -> JSON {
+        if requiresAuth, auth == nil { throw YTMusicError.notAuthenticated }
+
+        var components = URLComponents(url: Self.baseURL.appendingPathComponent(endpoint), resolvingAgainstBaseURL: false)!
+        components.queryItems = [URLQueryItem(name: "alt", value: "json")]
+        var req = URLRequest(url: components.url!)
+        req.httpMethod = "POST"
+
+        var payload = body
+        payload["context"] = context
+        req.httpBody = try JSONSerialization.data(withJSONObject: payload)
+
+        req.setValue("application/json", forHTTPHeaderField: "Content-Type")
+        req.setValue("*/*", forHTTPHeaderField: "Accept")
+        req.setValue(Self.origin, forHTTPHeaderField: "Origin")
+        req.setValue(Self.origin, forHTTPHeaderField: "X-Origin")
+        req.setValue(auth?.userAgent ?? Self.defaultUserAgent, forHTTPHeaderField: "User-Agent")
+        if let auth {
+            req.setValue(auth.cookie, forHTTPHeaderField: "Cookie")
+            req.setValue(auth.authUser, forHTTPHeaderField: "X-Goog-AuthUser")
+            if let a = auth.authorization(origin: Self.origin) { req.setValue(a, forHTTPHeaderField: "Authorization") }
+            if let v = auth.visitorId { req.setValue(v, forHTTPHeaderField: "X-Goog-Visitor-Id") }
+            if let p = auth.pageId { req.setValue(p, forHTTPHeaderField: "X-Goog-PageId") }
+            // URLSession would otherwise merge in its own cookie store.
+            req.httpShouldHandleCookies = false
+        }
+
+        let (data, response) = try await session.data(for: req)
+        let status = (response as? HTTPURLResponse)?.statusCode ?? 0
+        guard (200..<300).contains(status) else {
+            throw YTMusicError.http(status: status, body: String(decoding: data, as: UTF8.self))
+        }
+        return try JSON(data: data)
+    }
+
+    /// Token for the next page, in either of the shapes InnerTube uses.
+    ///
+    /// The inline `continuationItemRenderer` (last row of a list) wins: on playlist pages
+    /// the section list *also* carries a `nextContinuationData`, but that one loads the
+    /// suggestions shelves below the playlist, not more tracks.
+    static func nextContinuation(in json: JSON) -> String? {
+        if let t = json.first("continuationItemRenderer")["continuationEndpoint"]["continuationCommand"]["token"].string { return t }
+        if let t = json.first("nextContinuationData")["continuation"].string { return t }
+        if let t = json.first("nextRadioContinuationData")["continuation"].string { return t }
+        return nil
+    }
+}
