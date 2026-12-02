@@ -177,6 +177,24 @@ public extension YTMusic {
     }
 }
 
+// MARK: - Albums and artists
+
+public extension YTMusic {
+    /// An album (or single or EP) by its browse id ("MPREb_…").
+    func album(_ browseId: String) async throws -> Album {
+        let json = try await send("browse", ["browseId": browseId])
+        guard let album = Parse.album(json, browseId: browseId) else { throw YTMusicError.parse("no album header") }
+        return album
+    }
+
+    /// An artist's page by channel id ("UC…").
+    func artist(_ browseId: String) async throws -> Artist {
+        let json = try await send("browse", ["browseId": browseId])
+        guard let artist = Parse.artist(json, browseId: browseId) else { throw YTMusicError.parse("no artist header") }
+        return artist
+    }
+}
+
 // MARK: - Library (requires auth)
 
 public extension YTMusic {

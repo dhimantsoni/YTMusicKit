@@ -352,3 +352,88 @@ extension Parse {
                                 stripeColor: stripe, iconType: r["iconStyle"]["icon"]["iconType"].string)
     }
 }
+
+// MARK: - Album and artist pages
+
+extension Parse {
+    static func album(_ json: JSON, browseId: String) -> Album? {
+        let root = json["contents"]["twoColumnBrowseResultsRenderer"]
+        let header = root.first("musicResponsiveHeaderRenderer")
+        guard let title = header["title"].text else { return nil }
+        let artists = byline(header["straplineTextOne"]["runs"].array).artists
+        let sub = header["subtitle"]["runs"].array.compactMap { $0["text"].string }.filter { !separators.contains($0) }
+        let thumbs = thumbnails(header["thumbnail"])
+        let playlistId = header.first("watchPlaylistEndpoint")["playlistId"].string
+            ?? json["microformat"]["microformatDataRenderer"]["urlCanonical"].string
+                .flatMap { URLComponents(string: $0)?.queryItems?.first { $0.name == "list" }?.value }
+
+        let secondary = root["secondaryContents"]["sectionListRenderer"]["contents"]
+        let shelfJSON = secondary.array.first { $0["musicShelfRenderer"].exists }?["musicShelfRenderer"] ?? JSON(nil)
+        let albumRef = AlbumRef(name: title, id: browseId)
+        let tracks = Parse.tracks(in: shelfJSON).map { t -> Track in
+            var t = t
+            if t.artists.isEmpty { t.artists = artists }
+            if t.thumbnails.isEmpty { t.thumbnails = thumbs }
+            if t.album == nil { t.album = albumRef }
+            return t
+        }
+        let shelves = secondary.array.enumerated().compactMap { i, s in
+            s["musicShelfRenderer"].exists ? nil : shelf(s, index: i)
+        }
+        let description = header["description"].first("description").text
+        return Album(browseId: browseId, playlistId: playlistId, title: title, artists: artists,
+                     kind: sub.first, year: sub.first { $0.count == 4 && Int($0) != nil },
+                     secondSubtitle: header["secondSubtitle"].text, description: description,
+                     thumbnails: thumbs, isExplicit: isExplicit(header["subtitleBadge"]),
+                     tracks: tracks, shelves: shelves)
+    }
+
+    static func artist(_ json: JSON, browseId: String) -> Artist? {
+        let header = json["header"]["musicImmersiveHeaderRenderer"].exists
+            ? json["header"]["musicImmersiveHeaderRenderer"]
+            : json["header"]["musicVisualHeaderRenderer"]
+        guard let name = header["title"].text else { return nil }
+        let sections = json["contents"]["singleColumnBrowseResultsRenderer"]["tabs"][0]["tabRenderer"]["content"]["sectionListRenderer"]["contents"].array
+
+        var topSongs: [Artist.TopSong] = []
+        var topSongsPlaylistId: String?
+        var about: String?
+        var shelves: [Shelf] = []
+        for (i, s) in sections.enumerated() {
+            if s["musicShelfRenderer"].exists {
+                let r = s["musicShelfRenderer"]
+                topSongs = r["contents"].array.compactMap { item -> Artist.TopSong? in
+                    let row = item["musicResponsiveListItemRenderer"]
+                    switch listItem(row) {
+                    case .song(let t)?, .video(let t)?: return Artist.TopSong(track: t, plays: plays(row))
+                    default: return nil
+                    }
+                }
+                let link = r["title"]["runs"][0]["navigationEndpoint"]["browseEndpoint"]["browseId"].string
+                    ?? r["bottomEndpoint"]["browseEndpoint"]["browseId"].string
+                topSongsPlaylistId = link.map { $0.hasPrefix("VL") ? String($0.dropFirst(2)) : $0 }
+            } else if s["musicDescriptionShelfRenderer"].exists {
+                about = s["musicDescriptionShelfRenderer"]["description"].text
+            } else if let shelf = shelf(s, index: i) {
+                shelves.append(shelf)
+            }
+        }
+        func target(_ button: JSON) -> WatchTarget? {
+            let w = button.first("watchEndpoint")
+            guard let list = w["playlistId"].string else { return nil }
+            return WatchTarget(videoId: w["videoId"].string, playlistId: list)
+        }
+        return Artist(browseId: browseId, name: name, audience: header["monthlyListenerCount"].text,
+                      description: about ?? header["description"].text,
+                      banner: thumbnails(header["thumbnail"]),
+                      shuffle: target(header["playButton"]), mix: target(header["startRadioButton"]),
+                      topSongs: topSongs, topSongsPlaylistId: topSongsPlaylistId, shelves: shelves)
+    }
+
+    /// "118M plays" from a top-song row.
+    static func plays(_ row: JSON) -> String? {
+        row["flexColumns"].array
+            .compactMap { $0["musicResponsiveListItemFlexColumnRenderer"]["text"].text }
+            .first { $0.hasSuffix(" plays") || $0.hasSuffix(" views") }
+    }
+}

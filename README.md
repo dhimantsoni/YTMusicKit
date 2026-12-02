@@ -14,6 +14,7 @@ Swift port of the parts of [ytmusicapi](https://github.com/sigma67/ytmusicapi) t
 | `watchQueue(videoId:playlistId:radio:)`, `watchQueueMore` | no | "Up next" / radio, plus lyrics & related ids |
 | `lyrics(browseId:)` | no | timed line by line when available (via the Android client), otherwise plain text |
 | `home(params:)`, `explore()`, `feedMore(continuation:)` | no (personal when signed in) | shelves of songs, cards and buttons; mood chips filter Home |
+| `album(_:)`, `artist(_:)` | no | album tracks (with the album's artwork and artists filled in), artist banner, top songs with plays, Shuffle / Mix targets, shelves, About |
 | `accountInfo`, `libraryPlaylists/Albums/Artists`, `librarySongs`, `likedSongs` | yes | |
 
 Parsers classify items by endpoint metadata (page type, video type), not by the
