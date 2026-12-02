@@ -286,3 +286,69 @@ extension Parse {
         return Lyrics(text: text, source: shelf["footer"].text)
     }
 }
+
+// MARK: - Feeds (Home, Explore)
+
+extension Parse {
+    /// Shelves and chips from a `browse` response for a feed page, or its continuation.
+    static func feed(_ json: JSON) -> Feed {
+        let list = json["contents"]["singleColumnBrowseResultsRenderer"]["tabs"][0]["tabRenderer"]["content"]["sectionListRenderer"]
+        let continued = json["continuationContents"]["sectionListContinuation"]
+        let section = list.exists ? list : continued
+        let chips = section["header"]["chipCloudRenderer"]["chips"].array.compactMap { c -> Chip? in
+            let r = c["chipCloudChipRenderer"]
+            guard let title = r["text"].text else { return nil }
+            return Chip(title: title, params: r["navigationEndpoint"]["browseEndpoint"]["params"].string,
+                        isSelected: r["isSelected"].bool ?? false)
+        }
+        let shelves = section["contents"].array.enumerated().compactMap { shelf($0.element, index: $0.offset) }
+        let token = section["continuations"].exists
+            ? YTMusic.nextContinuation(in: section["continuations"])
+            : nil
+        return Feed(chips: chips, shelves: shelves, continuation: token)
+    }
+
+    static func shelf(_ s: JSON, index: Int) -> Shelf? {
+        guard let (kind, r) = s.onlyEntry else { return nil }
+        switch kind {
+        case "musicCarouselShelfRenderer", "musicShelfRenderer":
+            let header = r["header"]["musicCarouselShelfBasicHeaderRenderer"].exists
+                ? r["header"]["musicCarouselShelfBasicHeaderRenderer"] : r
+            let title = header["title"].text ?? ""
+            var items: [SearchResult] = []
+            var buttons: [NavigationButton] = []
+            for item in r["contents"].array {
+                guard let (itemKind, ir) = item.onlyEntry else { continue }
+                switch itemKind {
+                case "musicTwoRowItemRenderer": if let x = twoRowItem(ir) { items.append(x) }
+                case "musicResponsiveListItemRenderer": if let x = listItem(ir) { items.append(x) }
+                case "musicNavigationButtonRenderer": if let b = navigationButton(ir) { buttons.append(b) }
+                default: continue // episodes in multi-row lists, and anything newer
+                }
+            }
+            guard !items.isEmpty || !buttons.isEmpty else { return nil }
+            let more = header["moreContentButton"]["buttonRenderer"]["navigationEndpoint"]["browseEndpoint"]
+            let titleLink = header["title"]["runs"][0]["navigationEndpoint"]["browseEndpoint"]
+            let link = more.exists ? more : titleLink
+            return Shelf(id: "\(index)-\(title)", title: title, strapline: header["strapline"].text,
+                         items: items, buttons: buttons,
+                         moreBrowseId: link["browseId"].string, moreParams: link["params"].string)
+        case "gridRenderer":
+            let buttons = r["items"].array.compactMap { navigationButton($0["musicNavigationButtonRenderer"]) }
+            let items = r["items"].array.compactMap { twoRowItem($0["musicTwoRowItemRenderer"]) }
+            guard !items.isEmpty || !buttons.isEmpty else { return nil }
+            return Shelf(id: "\(index)-grid", title: r["header"].first("title").text ?? "", strapline: nil,
+                         items: items, buttons: buttons, moreBrowseId: nil, moreParams: nil)
+        default:
+            return nil // the signed-out taste picker, ads, and anything newer
+        }
+    }
+
+    static func navigationButton(_ r: JSON) -> NavigationButton? {
+        let be = r["clickCommand"]["browseEndpoint"]
+        guard let title = r["buttonText"].text, let id = be["browseId"].string else { return nil }
+        let stripe = (r["solid"]["leftStripeColor"].raw as? NSNumber).map { UInt32(truncatingIfNeeded: $0.int64Value) }
+        return NavigationButton(title: title, browseId: id, params: be["params"].string,
+                                stripeColor: stripe, iconType: r["iconStyle"]["icon"]["iconType"].string)
+    }
+}
