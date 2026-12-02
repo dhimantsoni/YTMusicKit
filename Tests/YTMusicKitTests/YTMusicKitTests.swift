@@ -209,3 +209,41 @@ func fixture(_ name: String) throws -> JSON {
         #expect(feed.shelves.contains { $0.title == "New music videos" })
     }
 }
+
+/// Album and artist pages, captured signed out on 12/3/26 (carousels trimmed to 3 items).
+@Suite struct AlbumArtistTests {
+    @Test func album() throws {
+        let a = try #require(Parse.album(try fixture("album"), browseId: "MPREb_UDFNgq4WCZV"))
+        #expect(a.title == "Cry")
+        #expect(a.kind == "Album")
+        #expect(a.year == "2019")
+        #expect(a.artists.map(\.name) == ["Cigarettes After Sex"])
+        #expect(a.artists.first?.id == "UCIMuwfTAzgZ5Dg84TmYxYkA")
+        #expect(a.playlistId == "OLAK5uy_kRYDeHT59_Xe6XfRdk0_eFvNhFyvNFP1Y")
+        #expect(a.secondSubtitle == "9 songs • 40 minutes")
+        #expect(a.description?.hasPrefix("Cry is the second studio album") == true)
+        #expect(a.tracks.count == 9)
+        // Rows carry no artists or artwork of their own; they take the album's.
+        #expect(a.tracks.allSatisfy { $0.artists.map(\.name) == ["Cigarettes After Sex"] && !$0.thumbnails.isEmpty })
+        #expect(a.tracks.allSatisfy { $0.album?.id == "MPREb_UDFNgq4WCZV" })
+        #expect(a.tracks[2].title == "Heavenly")
+        #expect(a.tracks[2].duration == 287)
+        #expect(a.shelves.count == 1)
+    }
+
+    @Test func artist() throws {
+        let a = try #require(Parse.artist(try fixture("artist"), browseId: "UCIMuwfTAzgZ5Dg84TmYxYkA"))
+        #expect(a.name == "Cigarettes After Sex")
+        #expect(a.audience == "104M monthly audience")
+        #expect(a.banner.first.map { ($0.width ?? 0) > ($0.height ?? 0) } == true)
+        #expect(a.shuffle?.playlistId.hasPrefix("RDAO") == true)
+        #expect(a.mix?.playlistId.hasPrefix("RDEM") == true)
+        #expect(a.topSongs.count == 5)
+        #expect(a.topSongs.allSatisfy { $0.plays?.hasSuffix("plays") == true })
+        #expect(a.topSongsPlaylistId == "OLAK5uy_nEsgAKAIG-99Yy_1L9p1UqxnCVekr5KSQ")
+        #expect(a.shelves.map(\.title) == ["Albums", "Singles & EPs", "Videos", "Featured on",
+                                           "Playlists by Cigarettes After Sex", "Fans might also like"])
+        #expect(a.shelves.last?.items.allSatisfy { if case .artist = $0 { true } else { false } } == true)
+        #expect(a.description != nil)
+    }
+}

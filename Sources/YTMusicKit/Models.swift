@@ -253,3 +253,55 @@ public struct NavigationButton: Sendable, Hashable, Identifiable {
     /// YouTube's icon name for the big Explore buttons, e.g. "MUSIC_NEW_RELEASE".
     public var iconType: String?
 }
+
+// MARK: - Albums and artists
+
+public struct Album: Sendable {
+    public var browseId: String
+    /// The album's audio playlist ("OLAK5uy_…"), for playing it in order.
+    public var playlistId: String?
+    public var title: String
+    public var artists: [ArtistRef]
+    /// "Album", "Single" or "EP".
+    public var kind: String?
+    public var year: String?
+    /// e.g. "9 songs • 40 minutes"
+    public var secondSubtitle: String?
+    public var description: String?
+    public var thumbnails: [Thumbnail]
+    public var isExplicit: Bool
+    /// In album order; each carries the album's artwork, and its artists when YouTube leaves them out.
+    public var tracks: [Track]
+    /// Carousels under the track list ("More from …", other versions).
+    public var shelves: [Shelf]
+}
+
+/// Where a ready-made watch list starts (an artist's Shuffle and Mix buttons).
+public struct WatchTarget: Sendable, Hashable {
+    public var videoId: String?
+    public var playlistId: String
+}
+
+public struct Artist: Sendable {
+    public struct TopSong: Sendable, Hashable, Identifiable {
+        public var id: String { track.videoId }
+        public var track: Track
+        /// e.g. "118M plays"
+        public var plays: String?
+    }
+
+    public var browseId: String
+    public var name: String
+    /// e.g. "104M monthly audience"
+    public var audience: String?
+    public var description: String?
+    /// The wide banner photo (about 2.4:1).
+    public var banner: [Thumbnail]
+    public var shuffle: WatchTarget?
+    public var mix: WatchTarget?
+    public var topSongs: [TopSong]
+    /// The playlist behind "Top songs", when YouTube links one.
+    public var topSongsPlaylistId: String?
+    /// Albums, Singles & EPs, Videos, Featured on, Playlists, Fans might also like.
+    public var shelves: [Shelf]
+}
