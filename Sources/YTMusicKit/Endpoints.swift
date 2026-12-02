@@ -156,6 +156,27 @@ public extension YTMusic {
     }
 }
 
+// MARK: - Home and Explore
+
+public extension YTMusic {
+    /// Home: personal when signed in. `params` is a mood chip's, to filter Home by it.
+    func home(params: String? = nil) async throws -> Feed {
+        var body: [String: Any] = ["browseId": "FEmusic_home"]
+        if let params { body["params"] = params }
+        return Parse.feed(try await send("browse", body))
+    }
+
+    /// Explore: the New releases / Charts / Moods & genres / Podcasts buttons, then shelves.
+    func explore() async throws -> Feed {
+        Parse.feed(try await send("browse", ["browseId": "FEmusic_explore"]))
+    }
+
+    /// More shelves for Home or Explore, from `Feed.continuation`.
+    func feedMore(continuation: String) async throws -> Feed {
+        Parse.feed(try await send("browse", ["continuation": continuation]))
+    }
+}
+
 // MARK: - Library (requires auth)
 
 public extension YTMusic {

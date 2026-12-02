@@ -201,3 +201,55 @@ public struct AccountInfo: Sendable {
     public var handle: String?
     public var thumbnails: [Thumbnail]
 }
+
+// MARK: - Home and Explore
+
+/// A page of shelves: Home, Explore, and (later) mood and genre pages.
+public struct Feed: Sendable {
+    /// Mood chips above Home ("Relax", "Workout", …). Pass a chip's `params` to `home(params:)`.
+    public var chips: [Chip]
+    public var shelves: [Shelf]
+    /// More shelves further down the page; pass to `feedMore(continuation:)`.
+    public var continuation: String?
+}
+
+public struct Chip: Sendable, Hashable, Identifiable {
+    public var id: String { title }
+    public var title: String
+    public var params: String?
+    public var isSelected: Bool
+}
+
+/// One row of a feed: a carousel of cards or songs, or a set of navigation buttons.
+public struct Shelf: Sendable, Identifiable {
+    /// Stable within one feed: the title plus its position.
+    public var id: String
+    /// Empty for the untitled button grid at the top of Explore.
+    public var title: String
+    /// Small line above the title on some shelves (often your name above "Listen again").
+    public var strapline: String?
+    public var items: [SearchResult]
+    public var buttons: [NavigationButton]
+    /// Where the shelf's "More" goes, when it has one.
+    public var moreBrowseId: String?
+    public var moreParams: String?
+
+    /// Songs and videos only: these shelves show as a grid of rows (Quick picks, Trending).
+    public var isSongList: Bool {
+        !items.isEmpty && items.allSatisfy {
+            switch $0 { case .song, .video, .episode: true; default: false }
+        }
+    }
+}
+
+/// A button that opens another page: the four at the top of Explore, and moods and genres.
+public struct NavigationButton: Sendable, Hashable, Identifiable {
+    public var id: String { browseId + (params ?? "") }
+    public var title: String
+    public var browseId: String
+    public var params: String?
+    /// The colored stripe on mood and genre buttons, as 0xAARRGGBB.
+    public var stripeColor: UInt32?
+    /// YouTube's icon name for the big Explore buttons, e.g. "MUSIC_NEW_RELEASE".
+    public var iconType: String?
+}

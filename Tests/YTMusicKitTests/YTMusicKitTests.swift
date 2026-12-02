@@ -166,3 +166,46 @@ func fixture(_ name: String) throws -> JSON {
         #expect(Lyrics(text: "plain").lineIndex(at: 3) == nil)
     }
 }
+
+/// Home and Explore, captured signed out on 12/3/26 and trimmed to a few items per shelf.
+@Suite struct FeedTests {
+    @Test func home() throws {
+        let feed = Parse.feed(try fixture("home"))
+        #expect(feed.chips.map(\.title) == ["Podcasts", "Feel good", "Workout", "Energize"])
+        #expect(feed.chips.allSatisfy { $0.params != nil })
+        // Two playlist carousels; the signed-out taste picker is skipped.
+        #expect(feed.shelves.count == 2)
+        let first = try #require(feed.shelves.first)
+        #expect(first.title == "Trending community playlists")
+        #expect(first.items.count == 4)
+        guard case .playlist(let p) = first.items[0] else { Issue.record("expected a playlist"); return }
+        #expect(p.title == "Old is gold")
+        #expect(!p.thumbnails.isEmpty)
+        #expect(!first.isSongList)
+        #expect(feed.continuation != nil)
+    }
+
+    @Test func explore() throws {
+        let feed = Parse.feed(try fixture("explore"))
+        let top = try #require(feed.shelves.first)
+        #expect(top.title.isEmpty)
+        #expect(top.buttons.map(\.title) == ["New releases", "Charts", "Moods & genres", "Podcasts"])
+        #expect(top.buttons[0].iconType == "MUSIC_NEW_RELEASE")
+
+        let albums = try #require(feed.shelves.first { $0.title == "New albums & singles" })
+        #expect(albums.moreBrowseId == "FEmusic_new_releases_albums")
+        #expect(albums.items.allSatisfy { if case .album = $0 { true } else { false } })
+
+        let moods = try #require(feed.shelves.first { $0.title == "Moods & genres" })
+        #expect(moods.buttons.count == 6)
+        #expect(moods.buttons[0].title == "Chill")
+        #expect(moods.buttons[0].stripeColor == 4_288_988_671)
+        #expect(moods.buttons[0].browseId == "FEmusic_moods_and_genres_category")
+
+        let trending = try #require(feed.shelves.first { $0.title == "Trending" })
+        #expect(trending.isSongList)
+        // Podcast episodes (multi-row items) aren't shown yet, so that shelf is left out.
+        #expect(!feed.shelves.contains { $0.title == "Popular episodes" })
+        #expect(feed.shelves.contains { $0.title == "New music videos" })
+    }
+}
