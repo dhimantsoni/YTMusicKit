@@ -247,3 +247,20 @@ func fixture(_ name: String) throws -> JSON {
         #expect(a.description != nil)
     }
 }
+
+@Suite struct LibraryTests {
+    /// Hand-made in the shape of `FEmusic_library_corpus_track_artists` (no real library data).
+    @Test func artistsWithSortMenu() throws {
+        let json = try fixture("library_artists")
+        let items = Parse.libraryItems(in: json["contents"])
+        guard case .artist(let a) = try #require(items.first) else { Issue.record("not an artist"); return }
+        #expect(a.name == "Nova Hale")
+        #expect(a.browseId == "UCexampleartist01") // "MPLA" dropped so it opens the artist page
+        #expect(a.subtitle == "3 songs")
+
+        let sorts = Parse.librarySorts(json)
+        #expect(sorts.map(\.title) == ["Recently saved", "A to Z"])
+        #expect(sorts.map(\.isSelected) == [false, true])
+        #expect(sorts.map(\.token) == ["token-recent", "token-az"])
+    }
+}

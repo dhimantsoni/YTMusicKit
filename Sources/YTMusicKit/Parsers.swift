@@ -163,7 +163,9 @@ enum Parse {
             return .album(AlbumSummary(browseId: browseId, title: title, artists: fallbackArtists(b),
                                        year: b.year, thumbnails: thumbnails, isExplicit: isExplicit))
         case "MUSIC_PAGE_TYPE_ARTIST", "MUSIC_PAGE_TYPE_LIBRARY_ARTIST":
-            return .artist(ArtistSummary(browseId: browseId, name: title,
+            // Library rows point at "MPLA" + the channel id (your songs by them); use the artist page.
+            let id = browseId.hasPrefix("MPLAUC") ? String(browseId.dropFirst(4)) : browseId
+            return .artist(ArtistSummary(browseId: id, name: title,
                                          subtitle: b.other.filter { !typeLabels.contains($0) }.joined(separator: " • ").nilIfEmpty,
                                          thumbnails: thumbnails))
         case "MUSIC_PAGE_TYPE_PLAYLIST":
@@ -241,6 +243,26 @@ enum Parse {
             isExplicit: isExplicit(r["badges"]), musicVideoType: videoType(watch),
             setVideoId: r["playlistSetVideoId"].string ?? watch["playlistSetVideoId"].string
         )
+    }
+
+    // MARK: Library
+
+    /// Items of a library page or its continuation: grids (two-row items) and lists.
+    static func libraryItems(in j: JSON) -> [SearchResult] {
+        j.findAll("musicTwoRowItemRenderer").compactMap(twoRowItem) + listItems(in: j)
+    }
+
+    /// The sort menu; which entry is selected lives in `frameworkUpdates`, keyed by its form item.
+    static func librarySorts(_ json: JSON) -> [LibrarySort] {
+        let selected = Set(json["frameworkUpdates"].findAll("musicFormBooleanChoice")
+            .filter { $0["selected"].raw as? Bool == true }.compactMap { $0["id"].string })
+        return json.findAll("musicMultiSelectMenuItemRenderer").compactMap { item in
+            guard let title = item["title"].text,
+                  let token = item["selectedCommand"].first("reloadContinuationData")["continuation"].string
+            else { return nil }
+            return LibrarySort(title: title, isSelected: item["formItemEntityKey"].string.map(selected.contains) ?? false,
+                               token: token)
+        }
     }
 
     // MARK: Collections

@@ -1,0 +1,22 @@
+{
+  "contents": {"singleColumnBrowseResultsRenderer": {"tabs": [{"tabRenderer": {"content": {"sectionListRenderer": {
+    "header": {"musicSideAlignedItemRenderer": {"endItems": [{"musicSortFilterButtonRenderer": {"menu": {"musicMultiSelectMenuRenderer": {"options": [
+      {"musicMultiSelectMenuItemRenderer": {"title": {"runs": [{"text": "Recently saved"}]}, "formItemEntityKey": "key-recent",
+        "selectedCommand": {"commandExecutorCommand": {"commands": [{"browseSectionListReloadEndpoint": {"continuation": {"reloadContinuationData": {"continuation": "token-recent"}}}}]}}}},
+      {"musicMultiSelectMenuItemRenderer": {"title": {"runs": [{"text": "A to Z"}]}, "formItemEntityKey": "key-az",
+        "selectedCommand": {"commandExecutorCommand": {"commands": [{"browseSectionListReloadEndpoint": {"continuation": {"reloadContinuationData": {"continuation": "token-az"}}}}]}}}}
+    ]}}}}]}},
+    "contents": [{"musicShelfRenderer": {"contents": [
+      {"musicResponsiveListItemRenderer": {
+        "navigationEndpoint": {"browseEndpoint": {"browseId": "MPLAUCexampleartist01", "browseEndpointContextSupportedConfigs": {"browseEndpointContextMusicConfig": {"pageType": "MUSIC_PAGE_TYPE_LIBRARY_ARTIST"}}}},
+        "flexColumns": [
+          {"musicResponsiveListItemFlexColumnRenderer": {"text": {"runs": [{"text": "Nova Hale"}]}}},
+          {"musicResponsiveListItemFlexColumnRenderer": {"text": {"runs": [{"text": "3 songs"}]}}}
+        ]}}
+    ]}}]
+  }}}}]}},
+  "frameworkUpdates": {"entityBatchUpdate": {"mutations": [
+    {"entityKey": "key-recent", "payload": {"musicFormBooleanChoice": {"id": "key-recent", "selected": false}}},
+    {"entityKey": "key-az", "payload": {"musicFormBooleanChoice": {"id": "key-az", "selected": true}}}
+  ]}}
+}

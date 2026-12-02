@@ -16,6 +16,7 @@ Swift port of the parts of [ytmusicapi](https://github.com/sigma67/ytmusicapi) t
 | `home(params:)`, `explore()`, `feedMore(continuation:)` | no (personal when signed in) | shelves of songs, cards and buttons; mood chips filter Home |
 | `album(_:)`, `artist(_:)` | no | album tracks (with the album's artwork and artists filled in), artist banner, top songs with plays, Shuffle / Mix targets, shelves, About |
 | `accountInfo`, `libraryPlaylists/Albums/Artists`, `librarySongs`, `likedSongs` | yes | |
+| `library(_:sort:)`, `libraryMore(continuation:)` | yes | a library page (`recent`, `playlists`, `albums`, `artists`, `songs`) with YouTube's sort menu; pass one of `sorts` back to re-sort. Library artists carry their `UC…` channel id |
 
 Parsers classify items by endpoint metadata (page type, video type), not by the
 English labels, so they keep working with other `hl` languages.
