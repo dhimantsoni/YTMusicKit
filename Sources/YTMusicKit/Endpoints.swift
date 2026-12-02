@@ -144,12 +144,15 @@ public extension YTMusic {
                     continuation: YTMusic.nextContinuation(in: panel["continuations"]))
     }
 
-    /// Plain-text lyrics, from `WatchQueue.lyricsBrowseId`. Nil if the track has none.
+    /// Lyrics from `WatchQueue.lyricsBrowseId`: timed line by line when YouTube has timing
+    /// (asked as the Android app, the only client it sends timing to), otherwise plain text
+    /// from the website. Nil if the track has no lyrics.
     func lyrics(browseId: String) async throws -> Lyrics? {
-        let json = try await send("browse", ["browseId": browseId])
-        let shelf = json.first("musicDescriptionShelfRenderer")
-        guard let text = shelf["description"].text else { return nil }
-        return Lyrics(text: text, source: shelf["footer"].text)
+        if let android = try? await send("browse", ["browseId": browseId], client: .androidMusic),
+           let lyrics = Parse.lyrics(android) {
+            return lyrics
+        }
+        return Parse.lyrics(try await send("browse", ["browseId": browseId]))
     }
 }
 

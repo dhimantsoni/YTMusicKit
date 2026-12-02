@@ -1,0 +1,91 @@
+{
+ "contents": {
+  "elementRenderer": {
+   "newElement": {
+    "type": {
+     "componentType": {
+      "model": {
+       "timedLyricsModel": {
+        "lyricsData": {
+         "timedLyricsData": [
+          {
+           "lyricLine": "Placeholder line 1",
+           "cueRange": {
+            "startTimeMilliseconds": "0",
+            "endTimeMilliseconds": "8150",
+            "metadata": {
+             "id": "0"
+            }
+           }
+          },
+          {
+           "lyricLine": "Placeholder line 2",
+           "cueRange": {
+            "startTimeMilliseconds": "8150",
+            "endTimeMilliseconds": "13880",
+            "metadata": {
+             "id": "1"
+            }
+           }
+          },
+          {
+           "lyricLine": "Placeholder line 3",
+           "cueRange": {
+            "startTimeMilliseconds": "13880",
+            "endTimeMilliseconds": "18330",
+            "metadata": {
+             "id": "2"
+            }
+           }
+          },
+          {
+           "lyricLine": "  ",
+           "cueRange": {
+            "startTimeMilliseconds": "30000",
+            "endTimeMilliseconds": "30500",
+            "metadata": {
+             "id": "x"
+            }
+           }
+          },
+          {
+           "lyricLine": "Placeholder line 4",
+           "cueRange": {
+            "startTimeMilliseconds": "18330",
+            "endTimeMilliseconds": "23620",
+            "metadata": {
+             "id": "3"
+            }
+           }
+          },
+          {
+           "lyricLine": "Placeholder line 5",
+           "cueRange": {
+            "startTimeMilliseconds": "23620",
+            "endTimeMilliseconds": "26130",
+            "metadata": {
+             "id": "4"
+            }
+           }
+          },
+          {
+           "lyricLine": "Placeholder line 6",
+           "cueRange": {
+            "startTimeMilliseconds": "26130",
+            "endTimeMilliseconds": "30280",
+            "metadata": {
+             "id": "5"
+            }
+           }
+          }
+         ],
+         "sourceMessage": "Source: Musixmatch"
+        }
+       }
+      }
+     }
+    }
+   }
+  }
+ }
+}

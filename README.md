@@ -12,7 +12,7 @@ Swift port of the parts of [ytmusicapi](https://github.com/sigma67/ytmusicapi) t
 | `search(_:filter:)`, `searchMore(continuation:)` | no | top results (mixed) or one category, paged |
 | `playlist(_:limit:)` | no (`"LM"` needs auth) | follows continuations; `limit: nil` loads all |
 | `watchQueue(videoId:playlistId:radio:)`, `watchQueueMore` | no | "Up next" / radio, plus lyrics & related ids |
-| `lyrics(browseId:)` | no | plain text |
+| `lyrics(browseId:)` | no | timed line by line when available (via the Android client), otherwise plain text |
 | `accountInfo`, `libraryPlaylists/Albums/Artists`, `librarySongs`, `likedSongs` | yes | |
 
 Parsers classify items by endpoint metadata (page type, video type), not by the

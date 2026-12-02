@@ -155,9 +155,45 @@ public struct WatchQueue: Sendable {
     public var relatedBrowseId: String?
 }
 
-public struct Lyrics: Sendable {
+public struct Lyrics: Sendable, Hashable {
+    /// One line of timed lyrics, shown from `start` until `end` (seconds into the track).
+    public struct Line: Sendable, Hashable {
+        public var text: String
+        public var start: TimeInterval
+        public var end: TimeInterval
+
+        public init(text: String, start: TimeInterval, end: TimeInterval) {
+            self.text = text
+            self.start = start
+            self.end = end
+        }
+    }
+
+    /// The whole lyrics as plain text (the timed lines joined with newlines when timed).
     public var text: String
+    /// Timed lines in order; empty when YouTube only has plain text for the track.
+    public var lines: [Line]
+    /// Credit line, e.g. "Source: Musixmatch".
     public var source: String?
+
+    public init(text: String, lines: [Line] = [], source: String? = nil) {
+        self.text = text
+        self.lines = lines
+        self.source = source
+    }
+
+    public var isTimed: Bool { !lines.isEmpty }
+
+    /// Index of the line being sung at `time`: the last line that has started.
+    /// Stays on a line through any gap until the next one starts; nil before the first line.
+    public func lineIndex(at time: TimeInterval) -> Int? {
+        var low = 0, high = lines.count
+        while low < high {
+            let mid = (low + high) / 2
+            if lines[mid].start <= time { low = mid + 1 } else { high = mid }
+        }
+        return low == 0 ? nil : low - 1
+    }
 }
 
 public struct AccountInfo: Sendable {

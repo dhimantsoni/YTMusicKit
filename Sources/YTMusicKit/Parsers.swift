@@ -262,3 +262,27 @@ enum Parse {
 extension String {
     var nilIfEmpty: String? { isEmpty ? nil : self }
 }
+
+extension Parse {
+    /// Lyrics from a lyrics `browse` response, in either shape: the Android app's
+    /// `timedLyricsData` (one entry per line, times in milliseconds as strings) or the
+    /// website's `musicDescriptionShelfRenderer` (plain text). Nil when neither is there.
+    static func lyrics(_ json: JSON) -> Lyrics? {
+        let data = json.first("timedLyricsData")
+        let lines: [Lyrics.Line] = data.array.compactMap { entry in
+            let cue = entry["cueRange"]
+            guard let text = entry["lyricLine"].string?.trimmingCharacters(in: .whitespaces), !text.isEmpty,
+                  let start = cue["startTimeMilliseconds"].int, let end = cue["endTimeMilliseconds"].int
+            else { return nil }
+            return Lyrics.Line(text: text, start: Double(start) / 1000, end: Double(end) / 1000)
+        }
+        .sorted { $0.start < $1.start }
+        if !lines.isEmpty {
+            return Lyrics(text: lines.map(\.text).joined(separator: "\n"), lines: lines,
+                          source: json.first("sourceMessage").string)
+        }
+        let shelf = json.first("musicDescriptionShelfRenderer")
+        guard let text = shelf["description"].text else { return nil }
+        return Lyrics(text: text, source: shelf["footer"].text)
+    }
+}

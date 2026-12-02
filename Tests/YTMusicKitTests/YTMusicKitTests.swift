@@ -134,4 +134,35 @@ func fixture(_ name: String) throws -> JSON {
         #expect(Parse.tracks(in: scope).count == 100)
         #expect(YTMusic.nextContinuation(in: scope) != nil)
     }
+
+    @Test func timedLyrics() throws {
+        let lyrics = try #require(Parse.lyrics(try fixture("lyrics_timed")))
+        #expect(lyrics.isTimed)
+        #expect(lyrics.source == "Source: Musixmatch")
+        #expect(lyrics.lines.count == 6)  // the blank line is dropped
+        #expect(lyrics.lines[1] == Lyrics.Line(text: "Placeholder line 2", start: 8.15, end: 13.88))
+        #expect(lyrics.text.hasPrefix("Placeholder line 1\nPlaceholder line 2"))
+    }
+
+    @Test func plainLyrics() throws {
+        let lyrics = try #require(Parse.lyrics(try fixture("lyrics_plain")))
+        #expect(!lyrics.isTimed)
+        #expect(lyrics.text == "First placeholder line\nSecond placeholder line")
+        #expect(lyrics.source == "Source: LyricFind")
+        #expect(Parse.lyrics(JSON(["contents": [:]])) == nil)
+    }
+
+    @Test func currentLyricLine() {
+        let lyrics = Lyrics(text: "", lines: [
+            .init(text: "a", start: 2, end: 4),
+            .init(text: "b", start: 4, end: 6),
+            .init(text: "c", start: 9, end: 12),
+        ])
+        #expect(lyrics.lineIndex(at: 0) == nil)
+        #expect(lyrics.lineIndex(at: 2) == 0)
+        #expect(lyrics.lineIndex(at: 5.9) == 1)
+        #expect(lyrics.lineIndex(at: 7) == 1)  // held through the gap
+        #expect(lyrics.lineIndex(at: 100) == 2)
+        #expect(Lyrics(text: "plain").lineIndex(at: 3) == nil)
+    }
 }

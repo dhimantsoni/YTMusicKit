@@ -37,7 +37,25 @@ public final class YTMusic: Sendable {
         return "1.\(f.string(from: date)).01.00"
     }
 
-    var context: [String: Any] {
+    /// The InnerTube client a request poses as. Almost everything uses the website's
+    /// client; timed lyrics are only served to the Android app.
+    enum Client {
+        case web
+        case androidMusic
+
+        static let androidVersion = "7.21.50"
+        static let androidUserAgent = "com.google.android.apps.youtube.music/\(androidVersion) (Linux; U; Android 14) gzip"
+    }
+
+    func context(for client: Client) -> [String: Any] {
+        if client == .androidMusic {
+            return ["client": [
+                "clientName": "ANDROID_MUSIC",
+                "clientVersion": Client.androidVersion,
+                "androidSdkVersion": 34,
+                "hl": language,
+            ]]
+        }
         var user: [String: Any] = [:]
         if let pageId = auth?.pageId { user["onBehalfOfUser"] = pageId }
         return [
@@ -51,7 +69,9 @@ public final class YTMusic: Sendable {
     }
 
     /// POSTs `body` (plus the client context) to an InnerTube endpoint.
-    func send(_ endpoint: String, _ body: [String: Any] = [:], requiresAuth: Bool = false) async throws -> JSON {
+    /// Android requests are sent signed out: the browser session belongs to the website.
+    func send(_ endpoint: String, _ body: [String: Any] = [:], requiresAuth: Bool = false,
+              client: Client = .web) async throws -> JSON {
         if requiresAuth, auth == nil { throw YTMusicError.notAuthenticated }
 
         var components = URLComponents(url: Self.baseURL.appendingPathComponent(endpoint), resolvingAgainstBaseURL: false)!
@@ -60,11 +80,16 @@ public final class YTMusic: Sendable {
         req.httpMethod = "POST"
 
         var payload = body
-        payload["context"] = context
+        payload["context"] = context(for: client)
         req.httpBody = try JSONSerialization.data(withJSONObject: payload)
 
         req.setValue("application/json", forHTTPHeaderField: "Content-Type")
         req.setValue("*/*", forHTTPHeaderField: "Accept")
+        if client == .androidMusic {
+            req.setValue(Client.androidUserAgent, forHTTPHeaderField: "User-Agent")
+            req.httpShouldHandleCookies = false
+            return try await perform(req)
+        }
         req.setValue(Self.origin, forHTTPHeaderField: "Origin")
         req.setValue(Self.origin, forHTTPHeaderField: "X-Origin")
         req.setValue(auth?.userAgent ?? Self.defaultUserAgent, forHTTPHeaderField: "User-Agent")
@@ -78,6 +103,10 @@ public final class YTMusic: Sendable {
             req.httpShouldHandleCookies = false
         }
 
+        return try await perform(req)
+    }
+
+    private func perform(_ req: URLRequest) async throws -> JSON {
         let (data, response) = try await session.data(for: req)
         let status = (response as? HTTPURLResponse)?.statusCode ?? 0
         guard (200..<300).contains(status) else {
