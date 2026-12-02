@@ -126,6 +126,39 @@ public enum SearchFilter: String, CaseIterable, Sendable {
 }
 
 /// One page of a paginated list. Pass `continuation` back to fetch the next page.
+/// The pages of your library, as YouTube Music's Library tab shows them.
+public enum LibrarySection: String, CaseIterable, Sendable {
+    /// Everything you've saved, mixed (the Library landing page).
+    case recent
+    case playlists, albums, artists, songs
+
+    var browseId: String {
+        switch self {
+        case .recent: "FEmusic_library_landing"
+        case .playlists: "FEmusic_liked_playlists"
+        case .albums: "FEmusic_liked_albums"
+        case .artists: "FEmusic_library_corpus_track_artists"
+        case .songs: "FEmusic_liked_videos"
+        }
+    }
+}
+
+/// One entry of a library page's sort menu ("Recently saved", "A to Z"…).
+public struct LibrarySort: Hashable, Sendable, Identifiable {
+    public var id: String { title }
+    public var title: String
+    public var isSelected: Bool
+    /// Reload token; pass the sort back to `library(_:sort:)`.
+    var token: String
+}
+
+public struct LibraryPage: Sendable {
+    public var items: [SearchResult]
+    public var sorts: [LibrarySort]
+    /// For `libraryMore(continuation:)`.
+    public var continuation: String?
+}
+
 public struct Page<Item: Sendable>: Sendable {
     public var items: [Item]
     public var continuation: String?

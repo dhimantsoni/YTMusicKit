@@ -237,6 +237,26 @@ public extension YTMusic {
         try await playlist("LM", limit: limit)
     }
 
+    /// A library page in YouTube's order, or in `sort`'s (one of a previous page's `sorts`).
+    func library(_ section: LibrarySection, sort: LibrarySort? = nil) async throws -> LibraryPage {
+        if let sort {
+            let json = try await send("browse", ["continuation": sort.token], requiresAuth: true)
+            let cc = json["continuationContents"]
+            return LibraryPage(items: Parse.libraryItems(in: cc), sorts: Parse.librarySorts(json),
+                               continuation: YTMusic.nextContinuation(in: cc))
+        }
+        let json = try await send("browse", ["browseId": section.browseId], requiresAuth: true)
+        return LibraryPage(items: Parse.libraryItems(in: json["contents"]), sorts: Parse.librarySorts(json),
+                           continuation: YTMusic.nextContinuation(in: json["contents"]))
+    }
+
+    /// The next part of a long library page.
+    func libraryMore(continuation: String) async throws -> LibraryPage {
+        let json = try await send("browse", ["continuation": continuation], requiresAuth: true)
+        let scope = json["continuationContents"].exists ? json["continuationContents"] : json["onResponseReceivedActions"]
+        return LibraryPage(items: Parse.libraryItems(in: scope), sorts: [], continuation: YTMusic.nextContinuation(in: scope))
+    }
+
     private func libraryGrid(_ browseId: String) async throws -> [SearchResult] {
         let json = try await send("browse", ["browseId": browseId], requiresAuth: true)
         return try await collectAll(json["contents"].findAll("musicTwoRowItemRenderer").compactMap(Parse.twoRowItem),
