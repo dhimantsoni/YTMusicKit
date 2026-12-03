@@ -95,8 +95,10 @@ public extension YTMusic {
 
 public extension YTMusic {
     /// The queue YouTube Music builds when you play `videoId`, optionally within
-    /// `playlistId`. `radio: true` starts a radio (endless mix) instead.
-    func watchQueue(videoId: String? = nil, playlistId: String? = nil, radio: Bool = false) async throws -> WatchQueue {
+    /// `playlistId`. `radio: true` starts a radio (endless mix) instead. `preferSongs` swaps
+    /// music videos for their audio-only song version when YouTube pairs them.
+    func watchQueue(videoId: String? = nil, playlistId: String? = nil, radio: Bool = false,
+                    preferSongs: Bool = false) async throws -> WatchQueue {
         precondition(videoId != nil || playlistId != nil, "need a videoId or a playlistId")
         var body: [String: Any] = [
             "enablePersistentPlaylistPanel": true,
@@ -125,7 +127,7 @@ public extension YTMusic {
         }
         return WatchQueue(
             playlistId: panel["playlistId"].string ?? pid,
-            tracks: panel["contents"].array.compactMap(Parse.queueItem),
+            tracks: panel["contents"].array.compactMap { Parse.queueItem($0, preferSongs: preferSongs) },
             continuation: YTMusic.nextContinuation(in: panel["continuations"]),
             lyricsBrowseId: tabBrowseId("MPLY"),
             relatedBrowseId: tabBrowseId("MPTR")
@@ -133,14 +135,14 @@ public extension YTMusic {
     }
 
     /// Next page of a (radio) queue.
-    func watchQueueMore(continuation: String) async throws -> Page<Track> {
+    func watchQueueMore(continuation: String, preferSongs: Bool = false) async throws -> Page<Track> {
         let json = try await send("next", [
             "continuation": continuation,
             "enablePersistentPlaylistPanel": true,
             "isAudioOnly": true,
         ])
         let panel = json["continuationContents"]["playlistPanelContinuation"]
-        return Page(items: panel["contents"].array.compactMap(Parse.queueItem),
+        return Page(items: panel["contents"].array.compactMap { Parse.queueItem($0, preferSongs: preferSongs) },
                     continuation: YTMusic.nextContinuation(in: panel["continuations"]))
     }
 

@@ -226,11 +226,21 @@ enum Parse {
 
     // MARK: playlistPanelVideoRenderer (watch queue)
 
-    static func queueItem(_ item: JSON) -> Track? {
+    static func queueItem(_ item: JSON) -> Track? { queueItem(item, preferSongs: false) }
+
+    /// Songs with both an audio and a video version come wrapped: the primary (usually the music
+    /// video) and its counterpart. `preferSongs` takes the counterpart when it's the song (ATV).
+    static func queueItem(_ item: JSON, preferSongs: Bool) -> Track? {
         var r = item["playlistPanelVideoRenderer"]
         if !r.exists {
-            // Songs with both an audio and a video version are wrapped; take the primary.
-            r = item["playlistPanelVideoWrapperRenderer"]["primaryRenderer"]["playlistPanelVideoRenderer"]
+            let wrapper = item["playlistPanelVideoWrapperRenderer"]
+            r = wrapper["primaryRenderer"]["playlistPanelVideoRenderer"]
+            if preferSongs, videoType(r["navigationEndpoint"]["watchEndpoint"]) != "MUSIC_VIDEO_TYPE_ATV",
+               let song = wrapper["counterpart"].array.lazy
+                   .map({ $0["counterpartRenderer"]["playlistPanelVideoRenderer"] })
+                   .first(where: { videoType($0["navigationEndpoint"]["watchEndpoint"]) == "MUSIC_VIDEO_TYPE_ATV" }) {
+                r = song
+            }
         }
         guard let videoId = r["videoId"].string, let title = r["title"].text else { return nil }
         let watch = r["navigationEndpoint"]["watchEndpoint"]
