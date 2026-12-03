@@ -264,3 +264,29 @@ func fixture(_ name: String) throws -> JSON {
         #expect(sorts.map(\.token) == ["token-recent", "token-az"])
     }
 }
+
+@Suite struct PreferSongsTests {
+    /// A wrapped pair in the shape YouTube sends (hand-made): music video primary, song counterpart.
+    static let pair = JSON(["playlistPanelVideoWrapperRenderer": [
+        "primaryRenderer": ["playlistPanelVideoRenderer": [
+            "videoId": "videoVersion", "title": ["runs": [["text": "Paper Moons"]]],
+            "navigationEndpoint": ["watchEndpoint": ["videoId": "videoVersion", "watchEndpointMusicSupportedConfigs":
+                ["watchEndpointMusicConfig": ["musicVideoType": "MUSIC_VIDEO_TYPE_OMV"]]]],
+        ]],
+        "counterpart": [["counterpartRenderer": ["playlistPanelVideoRenderer": [
+            "videoId": "songVersion", "title": ["runs": [["text": "Paper Moons"]]],
+            "navigationEndpoint": ["watchEndpoint": ["videoId": "songVersion", "watchEndpointMusicSupportedConfigs":
+                ["watchEndpointMusicConfig": ["musicVideoType": "MUSIC_VIDEO_TYPE_ATV"]]]],
+        ]]]],
+    ]])
+
+    @Test func takesTheVideoByDefault() throws {
+        #expect(try #require(Parse.queueItem(Self.pair)).videoId == "videoVersion")
+    }
+
+    @Test func takesTheSongWhenPreferred() throws {
+        let t = try #require(Parse.queueItem(Self.pair, preferSongs: true))
+        #expect(t.videoId == "songVersion")
+        #expect(t.musicVideoType == "MUSIC_VIDEO_TYPE_ATV")
+    }
+}
