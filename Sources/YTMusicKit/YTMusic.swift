@@ -16,12 +16,21 @@ public final class YTMusic: Sendable {
     static let defaultUserAgent =
         "Mozilla/5.0 (Macintosh; Intel Mac OS X 10_15_7) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/131.0.0.0 Safari/537.36"
 
-    public let auth: BrowserAuth?
+    /// The sign-in used for the next request (nil when signed out).
+    public var auth: BrowserAuth? { authProvider() }
     public let language: String
     let session: URLSession
+    private let authProvider: @Sendable () -> BrowserAuth?
 
-    public init(auth: BrowserAuth? = nil, language: String = "en", session: URLSession = .shared) {
-        self.auth = auth
+    public convenience init(auth: BrowserAuth? = nil, language: String = "en", session: URLSession = .shared) {
+        self.init(language: language, session: session, authProvider: { auth })
+    }
+
+    /// Asks `authProvider` for the sign-in before each request, so it can change while the
+    /// app runs: read from a browser's cookie store, signed in or out. Keep it fast (cache).
+    public init(language: String = "en", session: URLSession = .shared,
+                authProvider: @escaping @Sendable () -> BrowserAuth?) {
+        self.authProvider = authProvider
         self.language = language
         self.session = session
     }
