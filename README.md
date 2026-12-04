@@ -43,3 +43,7 @@ swift run ytm-cli lyrics <videoId>
 swift run ytm-cli whoami | library | liked | songs [--limit 50]
 swift test                  # parser tests against captured responses in Tests/…/Fixtures
 ```
+
+## License
+
+MIT. See [LICENSE](LICENSE).
