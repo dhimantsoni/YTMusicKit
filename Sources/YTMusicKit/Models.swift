@@ -39,6 +39,11 @@ public struct AlbumRef: Codable, Hashable, Sendable {
     public var id: String?
 }
 
+/// A song's rating on your account.
+public enum LikeStatus: String, Codable, Hashable, Sendable {
+    case like = "LIKE", dislike = "DISLIKE", indifferent = "INDIFFERENT"
+}
+
 /// Anything playable: a song, a music video or a podcast episode.
 public struct Track: Codable, Hashable, Sendable, Identifiable {
     public var id: String { videoId }
@@ -53,6 +58,8 @@ public struct Track: Codable, Hashable, Sendable, Identifiable {
     public var musicVideoType: String?
     /// Identifies this entry inside a playlist (needed to remove/move it).
     public var setVideoId: String?
+    /// Whether you've liked it, when YouTube said (signed in, from a row's menu); nil if unknown.
+    public var likeStatus: LikeStatus? = nil
 
     public var artistLine: String { artists.map(\.name).joined(separator: ", ") }
 }
@@ -177,6 +184,8 @@ public struct Playlist: Sendable {
     public var tracks: [Track]
     /// Set when `limit` stopped loading before the end.
     public var continuation: String?
+    /// One of your own playlists: songs can be added, removed and moved.
+    public var isEditable = false
 }
 
 /// The "Up next" queue for a track or playlist (the `next` endpoint).
