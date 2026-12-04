@@ -21,6 +21,8 @@ public struct PlaylistChoice: Hashable, Sendable, Identifiable {
 
 public enum AddToPlaylistResult: Sendable, Equatable {
     case added
+    /// Some songs were already in the playlist; the others were added.
+    case addedSome(added: Int, alreadyThere: Int)
     /// Every song was already in the playlist, so nothing changed.
     case alreadyThere
 }
@@ -56,13 +58,28 @@ public extension YTMusic {
         }
     }
 
-    /// Adds songs to the end of one of your playlists, unless they're already in it
-    /// (YouTube then fails the edit with an "already in playlist" notice, and nothing changes).
+    /// Adds songs to the end of one of your playlists, leaving out any already in it.
+    /// YouTube refuses the whole edit when any song is a duplicate (and nothing changes),
+    /// so then the playlist is read and only the missing songs are sent.
     func addToPlaylist(_ playlistId: String, videoIds: [String]) async throws -> AddToPlaylistResult {
+        if try await addChecked(playlistId, videoIds) { return .added }
+        let present = Set(try await playlist(playlistId).tracks.map(\.videoId))
+        var seen = Set<String>()
+        let missing = videoIds.filter { !present.contains($0) && seen.insert($0).inserted }
+        guard !missing.isEmpty else { return .alreadyThere }
+        guard missing.count < videoIds.count, try await addChecked(playlistId, missing) else {
+            throw YTMusicError.parse("YouTube refused to add the songs")
+        }
+        return .addedSome(added: missing.count, alreadyThere: videoIds.count - missing.count)
+    }
+
+    /// One add with YouTube's duplicate check: true if added, false if YouTube refused it
+    /// (as it does when any song is already there).
+    private func addChecked(_ playlistId: String, _ videoIds: [String]) async throws -> Bool {
         let actions = videoIds.map { ["action": "ACTION_ADD_VIDEO", "addedVideoId": $0, "dedupeOption": "DEDUPE_OPTION_CHECK"] }
         let json = try await editPlaylist(playlistId, actions: actions, check: false)
-        if Self.succeeded(json) { return .added }
-        if json["status"].string == "STATUS_FAILED", json.first("notificationActionRenderer").exists { return .alreadyThere }
+        if Self.succeeded(json) { return true }
+        if json["status"].string == "STATUS_FAILED" { return false }
         throw YTMusicError.parse("couldn't add to the playlist (\(json["status"].string ?? "no status"))")
     }
 
@@ -98,6 +115,17 @@ public extension YTMusic {
         _ = try await send("playlist/delete", ["playlistId": Self.bare(playlistId)], requiresAuth: true)
     }
 
+    /// Changes one of your playlists' name, description or visibility (only what's given).
+    func editPlaylistDetails(_ playlistId: String, title: String? = nil, description: String? = nil,
+                             privacy: PlaylistPrivacy? = nil) async throws {
+        var actions: [[String: String]] = []
+        if let title { actions.append(["action": "ACTION_SET_PLAYLIST_NAME", "playlistName": title]) }
+        if let description { actions.append(["action": "ACTION_SET_PLAYLIST_DESCRIPTION", "playlistDescription": description]) }
+        if let privacy { actions.append(["action": "ACTION_SET_PLAYLIST_PRIVACY", "playlistPrivacy": privacy.rawValue]) }
+        guard !actions.isEmpty else { return }
+        try await editPlaylist(playlistId, actions: actions)
+    }
+
     @discardableResult
     private func editPlaylist(_ playlistId: String, actions: [[String: String]], check: Bool = true) async throws -> JSON {
         let json = try await send("browse/edit_playlist", ["playlistId": Self.bare(playlistId), "actions": actions], requiresAuth: true)
@@ -111,4 +139,49 @@ public extension YTMusic {
     private static func bare(_ id: String) -> String { id.hasPrefix("VL") ? String(id.dropFirst(2)) : id }
 }
 
+// MARK: - Library, subscriptions and history (requires auth)
 
+public extension YTMusic {
+    /// Saves an album (its audio playlist, "OLAK5uy_…") or someone's playlist to your
+    /// library, or takes it out.
+    func setInLibrary(_ playlistId: String, _ saved: Bool) async throws {
+        _ = try await send(saved ? "like/like" : "like/removelike",
+                           ["target": ["playlistId": Self.bare(playlistId)]], requiresAuth: true)
+    }
+
+    /// Subscribes to an artist's channel ("UC…"), or unsubscribes.
+    func setSubscribed(_ channelId: String, _ subscribed: Bool) async throws {
+        _ = try await send(subscribed ? "subscription/subscribe" : "subscription/unsubscribe",
+                           ["channelIds": [channelId]], requiresAuth: true)
+    }
+
+    /// What you've played, in YouTube Music's groups ("Today", "Yesterday", …).
+    func history() async throws -> [HistorySection] {
+        let json = try await send("browse", ["browseId": "FEmusic_history"], requiresAuth: true)
+        let shelves = json.first("sectionListRenderer")["contents"].array.map { $0["musicShelfRenderer"] }.filter(\.exists)
+        return shelves.compactMap { shelf in
+            let tracks: [Track] = shelf["contents"].array.compactMap { item in
+                let row = item["musicResponsiveListItemRenderer"]
+                switch Parse.listItem(row) {
+                case .song(var t)?, .video(var t)?, .episode(var t)?:
+                    t.historyToken = Parse.historyToken(row)
+                    return t
+                default: return nil
+                }
+            }
+            guard !tracks.isEmpty else { return nil }
+            return HistorySection(title: shelf["title"].text ?? "", tracks: tracks)
+        }
+    }
+
+    /// Removes songs from your history (each needs its `historyToken`).
+    func removeFromHistory(_ tracks: [Track]) async throws {
+        let tokens = tracks.compactMap(\.historyToken)
+        guard !tokens.isEmpty else { throw YTMusicError.parse("these songs have no history tokens") }
+        let json = try await send("feedback", ["feedbackTokens": tokens], requiresAuth: true)
+        let processed = json["feedbackResponses"].array.compactMap { $0["isProcessed"].bool }
+        guard !processed.isEmpty, processed.allSatisfy({ $0 }) else {
+            throw YTMusicError.parse("YouTube didn't remove them from history")
+        }
+    }
+}

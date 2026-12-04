@@ -60,6 +60,8 @@ public struct Track: Codable, Hashable, Sendable, Identifiable {
     public var setVideoId: String?
     /// Whether you've liked it, when YouTube said (signed in, from a row's menu); nil if unknown.
     public var likeStatus: LikeStatus? = nil
+    /// History rows only: the token for Remove from history.
+    public var historyToken: String? = nil
 
     public var artistLine: String { artists.map(\.name).joined(separator: ", ") }
 }
@@ -186,6 +188,10 @@ public struct Playlist: Sendable {
     public var continuation: String?
     /// One of your own playlists: songs can be added, removed and moved.
     public var isEditable = false
+    /// Saved to your library (someone else's playlist, signed in); nil when it can't be saved.
+    public var inLibrary: Bool? = nil
+    /// Who can see it, when YouTube says (your own playlists).
+    public var privacy: PlaylistPrivacy? = nil
 }
 
 /// The "Up next" queue for a track or playlist (the `next` endpoint).
@@ -316,6 +322,8 @@ public struct Album: Sendable {
     public var tracks: [Track]
     /// Carousels under the track list ("More from …", other versions).
     public var shelves: [Shelf]
+    /// Saved to your library (signed in); nil when YouTube offers no Save button.
+    public var inLibrary: Bool? = nil
 }
 
 /// Where a ready-made watch list starts (an artist's Shuffle and Mix buttons).
@@ -346,4 +354,16 @@ public struct Artist: Sendable {
     public var topSongsPlaylistId: String?
     /// Albums, Singles & EPs, Videos, Featured on, Playlists, Fans might also like.
     public var shelves: [Shelf]
+    /// The YouTube channel behind Subscribe, and whether you're subscribed (signed in).
+    public var channelId: String? = nil
+    public var isSubscribed: Bool? = nil
+    /// e.g. "28.7M"
+    public var subscribers: String? = nil
+}
+
+/// One part of your listening history ("Today", "Yesterday", …), newest first.
+public struct HistorySection: Sendable, Identifiable {
+    public var id: String { title }
+    public var title: String
+    public var tracks: [Track]
 }

@@ -85,6 +85,8 @@ public extension YTMusic {
         )
         // Your own playlists get the editable header (Liked Music doesn't count: it's ordered by YouTube).
         result.isEditable = playlistId != "LM" && root.first("musicEditablePlaylistDetailHeaderRenderer").exists
+        result.inLibrary = result.isEditable ? nil : Parse.inLibrary(header)
+        result.privacy = Parse.privacy(header)
         return result
     }
 

@@ -420,11 +420,13 @@ extension Parse {
             s["musicShelfRenderer"].exists ? nil : shelf(s, index: i)
         }
         let description = header["description"].first("description").text
-        return Album(browseId: browseId, playlistId: playlistId, title: title, artists: artists,
-                     kind: sub.first, year: sub.first { $0.count == 4 && Int($0) != nil },
-                     secondSubtitle: header["secondSubtitle"].text, description: description,
-                     thumbnails: thumbs, isExplicit: isExplicit(header["subtitleBadge"]),
-                     tracks: tracks, shelves: shelves)
+        var album = Album(browseId: browseId, playlistId: playlistId, title: title, artists: artists,
+                          kind: sub.first, year: sub.first { $0.count == 4 && Int($0) != nil },
+                          secondSubtitle: header["secondSubtitle"].text, description: description,
+                          thumbnails: thumbs, isExplicit: isExplicit(header["subtitleBadge"]),
+                          tracks: tracks, shelves: shelves)
+        album.inLibrary = inLibrary(header)
+        return album
     }
 
     static func artist(_ json: JSON, browseId: String) -> Artist? {
@@ -462,11 +464,16 @@ extension Parse {
             guard let list = w["playlistId"].string else { return nil }
             return WatchTarget(videoId: w["videoId"].string, playlistId: list)
         }
-        return Artist(browseId: browseId, name: name, audience: header["monthlyListenerCount"].text,
-                      description: about ?? header["description"].text,
-                      banner: thumbnails(header["thumbnail"]),
-                      shuffle: target(header["playButton"]), mix: target(header["startRadioButton"]),
-                      topSongs: topSongs, topSongsPlaylistId: topSongsPlaylistId, shelves: shelves)
+        var artist = Artist(browseId: browseId, name: name, audience: header["monthlyListenerCount"].text,
+                            description: about ?? header["description"].text,
+                            banner: thumbnails(header["thumbnail"]),
+                            shuffle: target(header["playButton"]), mix: target(header["startRadioButton"]),
+                            topSongs: topSongs, topSongsPlaylistId: topSongsPlaylistId, shelves: shelves)
+        let subscribe = header["subscriptionButton"]["subscribeButtonRenderer"]
+        artist.channelId = subscribe["channelId"].string
+        artist.isSubscribed = subscribe["subscribed"].bool
+        artist.subscribers = subscribe["subscriberCountText"].text ?? subscribe["shortSubscriberCountText"].text
+        return artist
     }
 
     /// "118M plays" from a top-song row.
@@ -474,5 +481,38 @@ extension Parse {
         row["flexColumns"].array
             .compactMap { $0["musicResponsiveListItemFlexColumnRenderer"]["text"].text }
             .first { $0.hasSuffix(" plays") || $0.hasSuffix(" views") }
+    }
+}
+
+// MARK: - Library state
+
+extension Parse {
+    /// The header's Save to library toggle (a like on the album's or playlist's own id):
+    /// whether it's in your library, or nil when there's no such button.
+    static func inLibrary(_ header: JSON) -> Bool? {
+        for button in header["buttons"].array {
+            let toggle = button["toggleButtonRenderer"]
+            if toggle["defaultServiceEndpoint"]["likeEndpoint"].exists { return toggle["isToggled"].bool ?? false }
+        }
+        return nil
+    }
+
+    /// "Private", "Unlisted" or "Public" from a playlist header's subtitle.
+    static func privacy(_ header: JSON) -> PlaylistPrivacy? {
+        let words = header["subtitle"]["runs"].array.compactMap { $0["text"].string?.lowercased() }
+        if words.contains("private") { return .private }
+        if words.contains("unlisted") { return .unlisted }
+        if words.contains("public") { return .public }
+        return nil
+    }
+
+    /// History rows' Remove from history token (the menu item that sends feedback).
+    static func historyToken(_ row: JSON) -> String? {
+        for item in row["menu"]["menuRenderer"]["items"].array {
+            if let token = item["menuServiceItemRenderer"]["serviceEndpoint"]["feedbackEndpoint"]["feedbackToken"].string {
+                return token
+            }
+        }
+        return nil
     }
 }
