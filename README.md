@@ -19,6 +19,7 @@ Swift port of the parts of [ytmusicapi](https://github.com/sigma67/ytmusicapi) t
 | `library(_:sort:)`, `libraryMore(continuation:)` | yes | a library page (`recent`, `playlists`, `albums`, `artists`, `songs`) with YouTube's sort menu; pass one of `sorts` back to re-sort. Library artists carry their `UC…` channel id |
 | `rate`, `likeStatus(of:)`, `playlistChoices(for:)`, `addToPlaylist`, `removeFromPlaylist`, `moveInPlaylist`, `createPlaylist`, `editPlaylistDetails`, `deletePlaylist` | yes | likes and your playlists; `addToPlaylist` skips songs already there |
 | `setInLibrary(_:_:)`, `setSubscribed(_:_:)`, `history()`, `removeFromHistory(_:)` | yes | save albums and playlists, subscribe to artists, your history in YouTube's day groups |
+| `playerStreams(videoId:signatureTimestamp:)` | no (Premium streams need auth) | the player endpoint's formats as the website asks for them; URLs still need the player's challenges solved (PlayerKit does that) |
 
 Parsers classify items by endpoint metadata (page type, video type), not by the
 English labels, so they keep working with other `hl` languages.
