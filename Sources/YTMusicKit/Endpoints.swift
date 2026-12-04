@@ -55,7 +55,9 @@ public extension YTMusic {
         let shelf = secondary.first("musicPlaylistShelfRenderer")
 
         var tracks = Parse.tracks(in: shelf)
-        var token = YTMusic.nextContinuation(in: secondary)
+        // The shelf's own token only: the section list's leads to the suggestions under
+        // your own playlists, which aren't in the playlist.
+        var token = YTMusic.nextContinuation(in: shelf)
         while let t = token, limit.map({ tracks.count < $0 }) ?? true {
             let page = try await playlistMore(continuation: t)
             if page.items.isEmpty { token = nil; break }
@@ -70,7 +72,7 @@ public extension YTMusic {
             let id = header["facepile"].first("browseEndpoint")["browseId"].string
             authors = [ArtistRef(name: name, id: id)]
         }
-        return Playlist(
+        var result = Playlist(
             playlistId: playlistId,
             title: header["title"].text ?? json.first("title").text ?? playlistId,
             authors: authors,
@@ -81,6 +83,9 @@ public extension YTMusic {
             tracks: tracks,
             continuation: token
         )
+        // Your own playlists get the editable header (Liked Music doesn't count: it's ordered by YouTube).
+        result.isEditable = playlistId != "LM" && root.first("musicEditablePlaylistDetailHeaderRenderer").exists
+        return result
     }
 
     func playlistMore(continuation: String) async throws -> Page<Track> {

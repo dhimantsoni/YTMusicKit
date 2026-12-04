@@ -133,7 +133,8 @@ enum Parse {
         let track = Track(
             videoId: videoId, title: title, artists: fallbackArtists(b), album: b.album,
             duration: b.duration, thumbnails: thumbs, isExplicit: isExplicit(r["badges"]),
-            musicVideoType: vtype, setVideoId: r["playlistItemData"]["playlistSetVideoId"].string
+            musicVideoType: vtype, setVideoId: r["playlistItemData"]["playlistSetVideoId"].string,
+            likeStatus: likeStatus(r)
         )
         let titlePage = pageType(titleRun["navigationEndpoint"]["browseEndpoint"])
         switch vtype {
@@ -251,8 +252,14 @@ enum Parse {
             videoId: videoId, title: title, artists: artists, album: b.album,
             duration: duration(r["lengthText"].text), thumbnails: thumbnails(r["thumbnail"]),
             isExplicit: isExplicit(r["badges"]), musicVideoType: videoType(watch),
-            setVideoId: r["playlistSetVideoId"].string ?? watch["playlistSetVideoId"].string
+            setVideoId: r["playlistSetVideoId"].string ?? watch["playlistSetVideoId"].string,
+            likeStatus: likeStatus(r)
         )
+    }
+
+    /// The like button in a row's menu (only there when signed in).
+    static func likeStatus(_ r: JSON) -> LikeStatus? {
+        r["menu"].first("likeButtonRenderer")["likeStatus"].string.flatMap(LikeStatus.init(rawValue:))
     }
 
     // MARK: Library

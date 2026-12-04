@@ -1,0 +1,114 @@
+//
+//  LibraryEdits.swift
+//  YTMusicKit
+//
+//  Created by Dhimant Soni on 12/4/26.
+//
+
+import Foundation
+
+/// Who can see a playlist you make.
+public enum PlaylistPrivacy: String, CaseIterable, Sendable {
+    case `private` = "PRIVATE", unlisted = "UNLISTED", `public` = "PUBLIC"
+}
+
+/// A playlist a song can be added to, from YouTube Music's "Save to playlist" list.
+public struct PlaylistChoice: Hashable, Sendable, Identifiable {
+    public var id: String { playlistId }
+    public var playlistId: String
+    public var title: String
+}
+
+public enum AddToPlaylistResult: Sendable, Equatable {
+    case added
+    /// Every song was already in the playlist, so nothing changed.
+    case alreadyThere
+}
+
+// MARK: - Likes and playlist editing (requires auth)
+
+public extension YTMusic {
+    /// Likes a song, dislikes it, or clears either (`.indifferent`).
+    func rate(_ videoId: String, _ status: LikeStatus) async throws {
+        let endpoint = switch status {
+        case .like: "like/like"
+        case .dislike: "like/dislike"
+        case .indifferent: "like/removelike"
+        }
+        _ = try await send(endpoint, ["target": ["videoId": videoId]], requiresAuth: true)
+    }
+
+    /// Whether you've liked a song (from the player's like button for it).
+    func likeStatus(of videoId: String) async throws -> LikeStatus? {
+        let json = try await send("next", ["videoId": videoId, "isAudioOnly": true], requiresAuth: true)
+        let button = json.first("likeButtonRenderer")
+        guard button["target"]["videoId"].string == videoId else { return nil }
+        return button["likeStatus"].string.flatMap(LikeStatus.init(rawValue:))
+    }
+
+    /// Your playlists a song can go in (the ones you own), in YouTube Music's order.
+    func playlistChoices(for videoId: String) async throws -> [PlaylistChoice] {
+        let json = try await send("playlist/get_add_to_playlist", ["videoIds": [videoId]], requiresAuth: true)
+        return json.first("addToPlaylistRenderer")["playlists"].array.compactMap { item in
+            let r = item["playlistAddToOptionRenderer"]
+            guard let id = r["playlistId"].string, let title = r["title"].text else { return nil }
+            return PlaylistChoice(playlistId: id, title: title)
+        }
+    }
+
+    /// Adds songs to the end of one of your playlists, unless they're already in it
+    /// (YouTube then fails the edit with an "already in playlist" notice, and nothing changes).
+    func addToPlaylist(_ playlistId: String, videoIds: [String]) async throws -> AddToPlaylistResult {
+        let actions = videoIds.map { ["action": "ACTION_ADD_VIDEO", "addedVideoId": $0, "dedupeOption": "DEDUPE_OPTION_CHECK"] }
+        let json = try await editPlaylist(playlistId, actions: actions, check: false)
+        if Self.succeeded(json) { return .added }
+        if json["status"].string == "STATUS_FAILED", json.first("notificationActionRenderer").exists { return .alreadyThere }
+        throw YTMusicError.parse("couldn't add to the playlist (\(json["status"].string ?? "no status"))")
+    }
+
+    /// Removes songs from one of your playlists. Each needs its `setVideoId` (playlist rows have it).
+    func removeFromPlaylist(_ playlistId: String, tracks: [Track]) async throws {
+        let actions: [[String: String]] = tracks.compactMap { t in
+            t.setVideoId.map { ["action": "ACTION_REMOVE_VIDEO", "setVideoId": $0, "removedVideoId": t.videoId] }
+        }
+        guard !actions.isEmpty else { throw YTMusicError.parse("these songs have no playlist entry ids") }
+        try await editPlaylist(playlistId, actions: actions)
+    }
+
+    /// Moves one entry of your playlist so it sits just before `successor` (another entry's
+    /// `setVideoId`), or to the end when `successor` is nil.
+    func moveInPlaylist(_ playlistId: String, setVideoId: String, before successor: String?) async throws {
+        var action = ["action": "ACTION_MOVE_VIDEO_BEFORE", "setVideoId": setVideoId]
+        if let successor { action["movedSetVideoIdSuccessor"] = successor }
+        try await editPlaylist(playlistId, actions: [action])
+    }
+
+    /// Makes a playlist, optionally with songs in it. Returns its id.
+    func createPlaylist(title: String, description: String = "", privacy: PlaylistPrivacy = .private,
+                        videoIds: [String] = []) async throws -> String {
+        var body: [String: Any] = ["title": title, "description": description, "privacyStatus": privacy.rawValue]
+        if !videoIds.isEmpty { body["videoIds"] = videoIds }
+        let json = try await send("playlist/create", body, requiresAuth: true)
+        guard let id = json["playlistId"].string else { throw YTMusicError.parse("no playlist id in the reply") }
+        return id
+    }
+
+    /// Deletes one of your playlists.
+    func deletePlaylist(_ playlistId: String) async throws {
+        _ = try await send("playlist/delete", ["playlistId": Self.bare(playlistId)], requiresAuth: true)
+    }
+
+    @discardableResult
+    private func editPlaylist(_ playlistId: String, actions: [[String: String]], check: Bool = true) async throws -> JSON {
+        let json = try await send("browse/edit_playlist", ["playlistId": Self.bare(playlistId), "actions": actions], requiresAuth: true)
+        if check, !Self.succeeded(json) {
+            throw YTMusicError.parse("couldn't change the playlist (\(json["status"].string ?? "no status"))")
+        }
+        return json
+    }
+
+    private static func succeeded(_ json: JSON) -> Bool { json["status"].string?.contains("SUCCEEDED") == true }
+    private static func bare(_ id: String) -> String { id.hasPrefix("VL") ? String(id.dropFirst(2)) : id }
+}
+
+
