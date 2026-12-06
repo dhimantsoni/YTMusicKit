@@ -20,6 +20,7 @@ Swift port of the parts of [ytmusicapi](https://github.com/sigma67/ytmusicapi) t
 | `rate`, `likeStatus(of:)`, `playlistChoices(for:)`, `addToPlaylist`, `removeFromPlaylist`, `moveInPlaylist`, `createPlaylist`, `editPlaylistDetails`, `deletePlaylist` | yes | likes and your playlists; `addToPlaylist` skips songs already there |
 | `setInLibrary(_:_:)`, `setSubscribed(_:_:)`, `history()`, `removeFromHistory(_:)` | yes | save albums and playlists, subscribe to artists, your history in YouTube's day groups |
 | `playerStreams(videoId:signatureTimestamp:)` | no (Premium streams need auth) | the player endpoint's formats as the website asks for them; URLs still need the player's challenges solved (PlayerKit does that) |
+| `addToHistory(videoId:)` | yes | reports a play as the website does: the song goes into your history and counts toward recommendations |
 
 Parsers classify items by endpoint metadata (page type, video type), not by the
 English labels, so they keep working with other `hl` languages.
