@@ -99,6 +99,12 @@ public final class YTMusic: Sendable {
             req.httpShouldHandleCookies = false
             return try await perform(req)
         }
+        signIn(&req)
+        return try await perform(req)
+    }
+
+    /// The website's origin, User-Agent and (when signed in) sign-in headers.
+    func signIn(_ req: inout URLRequest) {
         req.setValue(Self.origin, forHTTPHeaderField: "Origin")
         req.setValue(Self.origin, forHTTPHeaderField: "X-Origin")
         req.setValue(auth?.userAgent ?? Self.defaultUserAgent, forHTTPHeaderField: "User-Agent")
@@ -111,8 +117,6 @@ public final class YTMusic: Sendable {
             // URLSession would otherwise merge in its own cookie store.
             req.httpShouldHandleCookies = false
         }
-
-        return try await perform(req)
     }
 
     private func perform(_ req: URLRequest) async throws -> JSON {
