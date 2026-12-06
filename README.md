@@ -1,7 +1,7 @@
 # YTMusicKit
 
 Part of a native macOS YouTube Music client (personal use). Used by
-[PlayerKit](https://github.com/dhimantsoni/PlayerKit) and [YTMusicClient](https://github.com/dhimantsoni/YTMusicClient).
+[PlayerKit](https://github.com/dhimantsoni/PlayerKit) and [EncoreForYTMusic](https://github.com/dhimantsoni/EncoreForYTMusic).
 
 
 Swift port of the parts of [ytmusicapi](https://github.com/sigma67/ytmusicapi) the app needs.
