@@ -130,12 +130,13 @@ enum Parse {
         }
         let b = byline(columnRuns(Array(flex.dropFirst()) + fixed))
         let vtype = videoType(watch) ?? videoType(overlayWatch)
-        let track = Track(
+        var track = Track(
             videoId: videoId, title: title, artists: fallbackArtists(b), album: b.album,
             duration: b.duration, thumbnails: thumbs, isExplicit: isExplicit(r["badges"]),
             musicVideoType: vtype, setVideoId: r["playlistItemData"]["playlistSetVideoId"].string,
             likeStatus: likeStatus(r)
         )
+        track.plays = plays(r)
         let titlePage = pageType(titleRun["navigationEndpoint"]["browseEndpoint"])
         switch vtype {
         case "MUSIC_VIDEO_TYPE_ATV": return .song(track)

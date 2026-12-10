@@ -228,6 +228,8 @@ func fixture(_ name: String) throws -> JSON {
         #expect(a.tracks.allSatisfy { $0.album?.id == "MPREb_UDFNgq4WCZV" })
         #expect(a.tracks[2].title == "Heavenly")
         #expect(a.tracks[2].duration == 287)
+        #expect(a.tracks[0].plays == "31M plays")
+        #expect(a.tracks.allSatisfy { $0.plays?.hasSuffix(" plays") == true })
         #expect(a.shelves.count == 1)
     }
 
