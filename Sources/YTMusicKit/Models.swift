@@ -62,6 +62,9 @@ public struct Track: Codable, Hashable, Sendable, Identifiable {
     public var likeStatus: LikeStatus? = nil
     /// History rows only: the token for Remove from history.
     public var historyToken: String? = nil
+    /// How often it's been played ("31M plays"), where YouTube shows it: album tracks
+    /// and artists' top songs.
+    public var plays: String? = nil
 
     public var artistLine: String { artists.map(\.name).joined(separator: ", ") }
 }
