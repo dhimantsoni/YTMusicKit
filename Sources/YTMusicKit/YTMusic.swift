@@ -6,6 +6,9 @@
 //
 
 import Foundation
+#if canImport(FoundationNetworking)
+import FoundationNetworking
+#endif
 
 /// Client for YouTube Music's InnerTube API (`music.youtube.com/youtubei/v1`), using the
 /// same WEB_REMIX client the website uses. A Swift port of the parts of ytmusicapi
