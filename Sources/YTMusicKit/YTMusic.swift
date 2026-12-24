@@ -24,6 +24,10 @@ public final class YTMusic: Sendable {
     public let language: String
     let session: URLSession
     private let authProvider: @Sendable () -> BrowserAuth?
+    /// Signed out, YouTube hands each new visitor an id in its first reply and ties
+    /// continuation tokens to it: without it, "the next page of Home" comes back as the
+    /// first page again. Kept for the next requests (the sign-in brings its own).
+    private let visitorData = Locked<String?>(nil)
 
     public convenience init(auth: BrowserAuth? = nil, language: String = "en", session: URLSession = .shared) {
         self.init(language: language, session: session, authProvider: { auth })
@@ -70,14 +74,13 @@ public final class YTMusic: Sendable {
         }
         var user: [String: Any] = [:]
         if let pageId = auth?.pageId { user["onBehalfOfUser"] = pageId }
-        return [
-            "client": [
-                "clientName": "WEB_REMIX",
-                "clientVersion": Self.clientVersion(),
-                "hl": language,
-            ],
-            "user": user,
+        var webClient: [String: Any] = [
+            "clientName": "WEB_REMIX",
+            "clientVersion": Self.clientVersion(),
+            "hl": language,
         ]
+        if auth?.visitorId == nil, let visitor = visitorData.value { webClient["visitorData"] = visitor }
+        return ["client": webClient, "user": user]
     }
 
     /// POSTs `body` (plus the client context) to an InnerTube endpoint.
@@ -103,7 +106,11 @@ public final class YTMusic: Sendable {
             return try await perform(req)
         }
         signIn(&req)
-        return try await perform(req)
+        let json = try await perform(req)
+        if visitorData.value == nil, let visitor = json["responseContext"]["visitorData"].string {
+            visitorData.value = visitor
+        }
+        return json
     }
 
     /// The website's origin, User-Agent and (when signed in) sign-in headers.
@@ -119,6 +126,9 @@ public final class YTMusic: Sendable {
             if let p = auth.pageId { req.setValue(p, forHTTPHeaderField: "X-Goog-PageId") }
             // URLSession would otherwise merge in its own cookie store.
             req.httpShouldHandleCookies = false
+        }
+        if auth?.visitorId == nil, let visitor = visitorData.value {
+            req.setValue(visitor, forHTTPHeaderField: "X-Goog-Visitor-Id")
         }
     }
 
@@ -141,5 +151,18 @@ public final class YTMusic: Sendable {
         if let t = json.first("nextContinuationData")["continuation"].string { return t }
         if let t = json.first("nextRadioContinuationData")["continuation"].string { return t }
         return nil
+    }
+}
+
+/// A value behind a lock, for the little state `YTMusic` keeps between requests.
+final class Locked<Value>: @unchecked Sendable {
+    private let lock = NSLock()
+    private var stored: Value
+
+    init(_ value: Value) { stored = value }
+
+    var value: Value {
+        get { lock.lock(); defer { lock.unlock() }; return stored }
+        set { lock.lock(); defer { lock.unlock() }; stored = newValue }
     }
 }
