@@ -6,6 +6,9 @@
 //
 
 import Foundation
+#if canImport(FoundationNetworking)
+import FoundationNetworking
+#endif
 
 /// One audio or video format from the player endpoint's `streamingData.adaptiveFormats`.
 /// Its URL still needs YouTube's challenges solved (see `PlayerStreams`).
