@@ -1,7 +1,11 @@
 # YTMusicKit
 
-Part of a native macOS YouTube Music client (personal use). Used by
-[PlayerKit](https://github.com/dhimantsoni/PlayerKit) and [EncoreForYTMusic](https://github.com/dhimantsoni/EncoreForYTMusic).
+Part of a native YouTube Music client (personal use). Used by
+[PlayerKit](https://github.com/dhimantsoni/PlayerKit) and [EncoreForYTMusic](https://github.com/dhimantsoni/EncoreForYTMusic)
+on macOS, and by [EncoreDesktop](https://github.com/dhimantsoni/EncoreDesktop) on Linux.
+
+Builds on macOS 14+, Linux and Windows; off Apple platforms it uses
+[swift-crypto](https://github.com/apple/swift-crypto) in place of CryptoKit.
 
 
 Swift port of the parts of [ytmusicapi](https://github.com/sigma67/ytmusicapi) the app needs.
@@ -37,7 +41,7 @@ swift run ytm-cli login     # reads the copied headers from the clipboard
 The headers are checked against your account, then saved with mode 600 to
 `~/Library/Application Support/YTMusicClient/headers.txt`. The app will move them to the Keychain.
 
-### Dev CLI (in the YTMusicClient repo)
+### Dev CLI (in the [EncoreForYTMusic](https://github.com/dhimantsoni/EncoreForYTMusic) repo)
 
 ```bash
 swift run ytm-cli search "daft punk" [--filter songs|videos|albums|artists|communityPlaylists|featuredPlaylists|episodes|podcasts|profiles]
